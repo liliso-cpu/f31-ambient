@@ -1,0 +1,550 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#07080c">
+<title>F31 Ambient</title>
+<style>
+  :root{
+    --bg:#07080c; --panel:#11131a; --panel2:#171a23; --line:#232736;
+    --text:#e9ecf3; --muted:#8a90a3; --accent:#3d7bff; --ok:#2fd27a; --warn:#ffb020; --err:#ff4d5e;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;background:var(--bg);color:var(--text);font:15px/1.4 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,sans-serif}
+  body{padding:max(14px,env(safe-area-inset-top)) 14px calc(130px + env(safe-area-inset-bottom))}
+  .wrap{max-width:520px;margin:0 auto}
+  header{display:flex;align-items:center;justify-content:space-between;margin:2px 2px 12px}
+  header h1{font-size:19px;margin:0;letter-spacing:.2px}
+  header h1 span{color:var(--muted);font-weight:500}
+  .master{display:flex;gap:8px}
+  .btn{border:1px solid var(--line);background:var(--panel2);color:var(--text);border-radius:12px;padding:9px 13px;font:600 14px/1 inherit;cursor:pointer}
+  .btn:active{transform:scale(.97)}
+  .btn.primary{background:var(--accent);border-color:var(--accent)}
+  .btn.ghost{background:transparent}
+  .btn.sm{padding:7px 10px;font-size:13px;border-radius:10px}
+
+  /* visualisation */
+  .viz{position:relative;border-radius:20px;overflow:hidden;background:radial-gradient(120% 90% at 50% 0%,#141826 0%,#07080c 70%);border:1px solid var(--line)}
+  .viz svg{display:block;width:100%;height:auto}
+  .c-dash{stop-color:var(--dash)} .c-feet{stop-color:var(--feet)}
+  .s-dash{stroke:var(--dash)} .s-feet{stroke:var(--feet);fill:none}
+  .l-dash{opacity:var(--dash-l)} .l-feet{opacity:var(--feet-l)}
+  .wash{mix-blend-mode:hard-light;pointer-events:none} .zone{cursor:pointer}
+  .bar{position:fixed;left:0;right:0;bottom:0;padding:8px 14px calc(12px + env(safe-area-inset-bottom));background:var(--bg);border-top:1px solid var(--line);z-index:5}
+  .bar>*{max-width:520px;margin:0 auto}
+  #msg{margin-bottom:6px;text-align:center;font-size:14px} #msg:empty{display:none}
+  #master{display:block;width:100%;min-height:60px;border:0;border-radius:16px;background:#f1e9da;color:#0a101c;font:700 19px/1 -apple-system,sans-serif}
+  #master.dark{background:var(--panel2);color:var(--text)}
+  .viz .tag{position:absolute;font:600 11px/1 inherit;letter-spacing:.6px;text-transform:uppercase;color:#c8cddb;background:rgba(0,0,0,.45);padding:5px 8px;border-radius:8px;backdrop-filter:blur(6px)}
+  .viz .tag.dash{top:10px;left:10px}
+  .viz .tag.feet{bottom:10px;left:10px}
+
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:14px;margin-top:12px}
+  .row{display:flex;align-items:center;justify-content:space-between;gap:10px}
+  .muted{color:var(--muted)}
+  .small{font-size:12.5px}
+
+  /* devices */
+  .devs{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .dev{min-width:0;background:var(--panel2);border:1px solid var(--line);border-radius:14px;padding:11px}
+  .dev .name{font-weight:700;font-size:14px}
+  .dev .sub{font-size:12px;color:var(--muted);margin:2px 0 9px;min-height:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:#555;margin-right:6px;vertical-align:1px}
+  .dot.on{background:var(--ok);box-shadow:0 0 8px var(--ok)}
+  .dot.busy{background:var(--warn)}
+  .dev .btn{width:100%}
+
+  /* switches */
+  .switch{position:relative;width:50px;height:30px;flex:none}
+  .switch input{opacity:0;width:0;height:0}
+  .switch span{position:absolute;inset:0;background:#2a2e3c;border-radius:30px;transition:.2s}
+  .switch span:before{content:"";position:absolute;width:24px;height:24px;left:3px;top:3px;background:#fff;border-radius:50%;transition:.2s}
+  .switch input:checked+span{background:var(--accent)}
+  .switch input:checked+span:before{transform:translateX(20px)}
+
+  .seg{display:grid;grid-template-columns:1fr 1fr;background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:3px;margin-top:12px}
+  .seg button{border:0;background:transparent;color:var(--muted);padding:9px;border-radius:9px;font:600 14px/1 inherit}
+  .seg button.active{background:#262b3a;color:var(--text)}
+  .seg.disabled{display:none}
+
+  .zonepow{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
+  .zp{display:flex;align-items:center;justify-content:space-between;background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:8px 10px}
+  .zp b{font-size:13.5px}
+
+  /* picker */
+  .picker{display:flex;flex-direction:column;align-items:center;margin-top:14px}
+  #wheel{width:min(78vw,300px);height:min(78vw,300px);touch-action:none;border-radius:50%}
+  .wheelwrap{position:relative}
+  #knob{position:absolute;width:26px;height:26px;margin:-13px 0 0 -13px;border-radius:50%;border:3px solid #fff;box-shadow:0 0 0 1px rgba(0,0,0,.5),0 2px 8px rgba(0,0,0,.6);pointer-events:none}
+  .swatches{display:flex;flex-wrap:wrap;gap:9px;justify-content:center;margin-top:14px}
+  .sw{width:34px;height:34px;border-radius:50%;border:2px solid rgba(255,255,255,.15);cursor:pointer}
+  .sw:active{transform:scale(.92)}
+  .slider{width:100%;margin-top:16px}
+  .slider label{display:flex;justify-content:space-between;font-size:13px;color:var(--muted);margin-bottom:6px}
+  input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:30px;background:transparent}
+  input[type=range]::-webkit-slider-runnable-track{height:8px;border-radius:8px;background:linear-gradient(90deg,#111,var(--cur,#fff))}
+  input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;height:26px;border-radius:50%;background:#fff;margin-top:-9px;box-shadow:0 2px 6px rgba(0,0,0,.5)}
+  input[type=range]::-moz-range-track{height:8px;border-radius:8px;background:linear-gradient(90deg,#111,var(--cur,#fff))}
+  input[type=range]::-moz-range-thumb{width:24px;height:24px;border-radius:50%;background:#fff;border:0}
+
+  details{margin-top:12px}
+  summary{cursor:pointer;color:var(--muted);font-size:13px;padding:4px 2px}
+  select{background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:10px;padding:7px 9px;font:inherit;font-size:13px}
+  .setrow{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:9px 0;font-size:13px}
+  #log{background:#05060a;border:1px solid var(--line);border-radius:10px;padding:8px;height:150px;overflow:auto;font:11px/1.35 ui-monospace,Menlo,monospace;color:#9fb0c9;white-space:pre-wrap;margin-top:8px}
+  .banner{display:none;margin-top:12px;padding:11px 13px;border-radius:14px;background:#2a1d0a;border:1px solid #5a3e10;color:#ffd38a;font-size:13.5px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>F31 Ambient <span>· LED</span></h1>
+  </header>
+
+  <div class="banner" id="noBt">Ta przeglądarka nie obsługuje Bluetooth. Na iPhonie otwórz tę stronę w aplikacji <b>Bluefy</b> (darmowa w App Store).</div>
+
+  <!-- visualisation -->
+  <div class="viz">
+    <svg id="scene" viewBox="0 0 400 268" role="img" aria-label="Wnętrze auta w aktualnych kolorach">
+    <defs>
+      <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#0a101c"/><stop offset="1" stop-color="#1d2c4a"/></linearGradient>
+      <linearGradient id="hood" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#2c4270"/><stop offset="1" stop-color="#101a30"/></linearGradient>
+      <linearGradient id="pad" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#23262e"/><stop offset="1" stop-color="#101217"/></linearGradient>
+      <linearGradient id="hide" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#8f8370"/><stop offset="1" stop-color="#4b443a"/></linearGradient>
+      <linearGradient id="seat" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#a39680"/><stop offset="1" stop-color="#6d6353"/></linearGradient>
+      <linearGradient id="washDown" x1="0" y1="0" x2="0" y2="1"><stop class="c-dash" stop-opacity=".85"/><stop offset="1" class="c-dash" stop-opacity=".08"/></linearGradient>
+      <linearGradient id="washUp" x1="0" y1="1" x2="0" y2="0"><stop class="c-dash" stop-opacity=".5"/><stop offset="1" class="c-dash" stop-opacity="0"/></linearGradient>
+      <radialGradient id="pool"><stop class="c-feet" stop-opacity="1"/><stop offset=".45" class="c-feet" stop-opacity=".55"/><stop offset="1" class="c-feet" stop-opacity="0"/></radialGradient>
+      <linearGradient id="rim" x1="0" y1="0" x2="0" y2="1"><stop class="c-feet" stop-opacity=".75"/><stop offset=".55" class="c-feet" stop-opacity="0"/></linearGradient>
+    </defs>
+
+    <!-- noc za szybą i granatowa maska -->
+    <path d="M0 0H400V90H0Z" fill="#07090e"/>
+    <path d="M46 0H354L388 74Q200 50 12 74Z" fill="url(#sky)"/>
+    <path d="M52 66Q70 40 122 34Q200 27 278 34Q330 40 348 66Q200 48 52 66Z" fill="url(#hood)"/>
+    <path d="M140 36Q132 46 126 57M260 36Q268 46 274 57" stroke="#48639a" stroke-width="1.2" fill="none" opacity=".7"/>
+
+    <!-- podłoga -->
+    <path d="M0 120H400V268H0Z" fill="#08090c"/>
+
+    <!-- światło na nogi -->
+    <g class="zone l-feet" data-zone="feet">
+      <path d="M0 150H164V232H0ZM236 150H400V232H236Z" fill="transparent"/>
+      <ellipse cx="86" cy="196" rx="94" ry="48" fill="url(#pool)"/>
+      <ellipse cx="314" cy="196" rx="94" ry="48" fill="url(#pool)"/>
+      <path d="M34 171H140M260 171H366" class="s-feet" stroke-width="7" opacity=".3" stroke-linecap="round"/>
+      <path d="M34 171H140M260 171H366" class="s-feet" stroke-width="2.4" stroke-linecap="round"/>
+    </g>
+    <path d="M62 184h13l2 20H60ZM92 184h16l1 14H91ZM122 180h9l4 30h-11Z" fill="#17191f" stroke="#3a3e48" stroke-width=".8"/>
+
+    <!-- dół deski: jasna skóra -->
+    <path id="lower" d="M0 116Q200 96 400 116V152Q388 170 366 169H34Q12 170 0 152Z" fill="url(#hide)"/>
+    <path d="M0 116Q200 96 400 116V152Q388 170 366 169H34Q12 170 0 152Z" fill="url(#washDown)" class="wash l-dash"/>
+    <path d="M10 146Q100 138 160 138M240 138Q300 138 390 146" stroke="#d8cbb2" stroke-width=".8" stroke-dasharray="3 2.4" fill="none" opacity=".45"/>
+    <rect x="284" y="128" width="78" height="27" rx="5" fill="none" stroke="#2c271f" stroke-width="1" opacity=".6"/>
+
+    <!-- góra deski -->
+    <path d="M0 78Q200 52 400 78V113Q200 93 0 113Z" fill="url(#pad)"/>
+    <path d="M52 78Q60 56 104 55Q148 56 156 76L150 98Q104 98 58 102Z" fill="#0b0d11" stroke="#2b2f39"/>
+    <path d="M0 78Q200 52 400 78V113Q200 93 0 113Z" fill="url(#washUp)" class="wash l-dash"/>
+    <circle cx="84" cy="80" r="13" fill="#05070b" stroke="#3b4150"/><circle cx="124" cy="80" r="13" fill="#05070b" stroke="#3b4150"/>
+    <path d="M84 80l-7 7M124 80l-6 8" stroke="#e2683c" stroke-width="1.6" stroke-linecap="round"/>
+    <rect x="168" y="46" width="78" height="27" rx="4" fill="#05070b" stroke="#343a47"/>
+    <path d="M176 65h26M176 59h16" stroke="#6f7f9f" stroke-width="1.6" stroke-linecap="round"/><path d="M212 66q8-14 24-12" stroke="#41639f" stroke-width="1.6" fill="none"/>
+    <g fill="#08090d" stroke="#3b4150"><rect x="174" y="80" width="29" height="13" rx="3"/><rect x="209" y="80" width="29" height="13" rx="3"/><path d="M350 82l34 3v13l-34-4z"/><path d="M14 85l30-3v12l-30 4z"/></g>
+
+    <!-- listwa LED -->
+    <g class="zone l-dash" data-zone="dash">
+      <path d="M0 74H400V126H0Z" fill="transparent"/>
+      <g fill="none" class="s-dash" stroke-linecap="round">
+        <path d="M4 113Q200 93 396 113" stroke-width="22" opacity=".12"/>
+        <path d="M4 113Q200 93 396 113" stroke-width="11" opacity=".28"/>
+        <path d="M4 113Q200 93 396 113" stroke-width="4"/>
+      </g>
+      <path d="M4 113Q200 93 396 113" stroke="#fff" stroke-width="1.2" fill="none" opacity=".75"/>
+    </g>
+
+    <!-- konsola środkowa -->
+    <path d="M164 112Q200 108 236 112L240 170L262 268H138L160 170Z" fill="#121419" stroke="#2a2e38"/>
+    <path d="M160 170L138 268H148L168 172ZM240 170L262 268H252L232 172Z" fill="url(#hide)"/>
+    <path d="M160 170L138 268H148L168 172ZM240 170L262 268H252L232 172Z" fill="url(#rim)" class="wash l-feet"/>
+    <rect x="172" y="117" width="56" height="13" rx="3" fill="#07080b" stroke="#2f3440"/><path d="M178 123.500h22" stroke="#d9803f" stroke-width="1.4"/>
+    <circle cx="178" cy="142" r="6" fill="#1b1e26" stroke="#565d6d"/><circle cx="222" cy="142" r="6" fill="#1b1e26" stroke="#565d6d"/><rect x="190" y="137" width="20" height="10" rx="2" fill="#1b1e26"/>
+    <path d="M191 208l3-31q6-7 12 0l3 31q-9 5-18 0z" fill="#090a0d" stroke="#525968"/>
+    <ellipse cx="200" cy="232" rx="17" ry="10" fill="#1c1f27" stroke="#6a7182"/><ellipse cx="200" cy="230" rx="11" ry="6" fill="#0b0c10"/>
+
+    <!-- kierownica -->
+    <g fill="none"><ellipse cx="104" cy="128" rx="49" ry="46" stroke="#05060a" stroke-width="11"/><ellipse cx="104" cy="126.500" rx="49" ry="46" stroke="#343945" stroke-width="1.6"/></g>
+    <path d="M58 122Q82 108 104 110Q126 108 150 122L148 131Q132 131 124 142Q118 149 111 151L109 171H99L97 151Q90 149 84 142Q76 131 60 131Z" fill="#0c0e13" stroke="#3a404d"/>
+    <circle cx="104" cy="128" r="7" fill="#1a1e28" stroke="#737b8c"/>
+
+    <!-- fotele -->
+    <g id="seats">
+      <path d="M0 268V234Q6 216 32 214Q82 206 122 214Q142 218 145 238L150 268Z" fill="url(#seat)"/>
+      <path d="M400 268V234Q394 216 368 214Q318 206 278 214Q258 218 255 238L250 268Z" fill="url(#seat)"/>
+      <g fill="url(#rim)" class="wash l-feet">
+        <path d="M0 268V234Q6 216 32 214Q82 206 122 214Q142 218 145 238L150 268Z"/>
+        <path d="M400 268V234Q394 216 368 214Q318 206 278 214Q258 218 255 238L250 268Z"/>
+      </g>
+      <g fill="none" stroke="#4a4236" stroke-width="1.2"><path d="M30 268Q28 238 38 224Q78 218 114 224Q122 240 122 268M34 243Q78 236 121 243M370 268Q372 238 362 224Q322 218 286 224Q278 240 278 268M366 243Q322 236 279 243"/></g>
+      <path d="M8 228Q40 216 80 215Q120 215 138 226M392 228Q360 216 320 215Q280 215 262 226" fill="none" stroke="#e9dcc3" stroke-width="1" opacity=".55"/>
+    </g>
+  </svg>
+    <div class="tag dash">Deska · Zengge</div>
+    <div class="tag feet">Nogi · Lotus</div>
+  </div>
+
+  <!-- devices -->
+  <div class="card">
+    <div class="devs">
+      <div class="dev">
+        <div class="name"><span class="dot" id="dDot"></span>Deska</div>
+        <div class="sub" id="dSub">Zengge · niepołączony</div>
+        <button class="btn primary" id="dConn">Połącz</button>
+      </div>
+      <div class="dev">
+        <div class="name"><span class="dot" id="fDot"></span>Nogi</div>
+        <div class="sub" id="fSub">Lotus Lantern · niepołączony</div>
+        <button class="btn primary" id="fConn">Połącz</button>
+      </div>
+    </div>
+    <p class="small muted" style="margin:10px 2px 0">Zamknij wcześniej aplikacje Zengge i Lotus Lantern – sterownik przyjmuje tylko jedno połączenie.</p>
+  </div>
+
+  <!-- control -->
+  <div class="card">
+    <div class="row">
+      <div><b>Synchronizacja</b><div class="small muted" id="syncHint">Deska i nogi świecą tak samo</div></div>
+      <label class="switch"><input type="checkbox" id="sync" checked><span></span></label>
+    </div>
+
+    <div class="seg disabled" id="seg">
+      <button data-z="dash" class="active">Deska</button>
+      <button data-z="feet">Nogi</button>
+    </div>
+
+    <div class="zonepow">
+      <div class="zp"><b>Deska</b><label class="switch"><input type="checkbox" id="pDash" checked><span></span></label></div>
+      <div class="zp"><b>Nogi</b><label class="switch"><input type="checkbox" id="pFeet" checked><span></span></label></div>
+    </div>
+
+    <div class="picker">
+      <div class="wheelwrap">
+        <canvas id="wheel" width="600" height="600"></canvas>
+        <div id="knob"></div>
+      </div>
+      <div class="swatches" id="sw"></div>
+      <div class="slider">
+        <label><span>Jasność</span><span id="bVal">100%</span></label>
+        <input type="range" id="bright" min="1" max="100" value="100">
+      </div>
+    </div>
+  </div>
+
+  <details>
+    <summary>Ustawienia i diagnostyka</summary>
+    <div class="card" style="margin-top:6px">
+      <div class="setrow"><span>Zengge – rodzaj komend</span>
+        <select id="zMode">
+          <option value="auto">Automatycznie</option>
+          <option value="3b">3B (nowsze)</option>
+          <option value="31">31 (proste RGB)</option>
+          <option value="e0">E0 (IOTBT)</option>
+        </select></div>
+      <div class="setrow"><span>Zengge – cmdId</span>
+        <select id="zCmd"><option value="11">0x0B (domyślnie)</option><option value="10">0x0A</option></select></div>
+      <div class="setrow"><span>Szukaj wszystkich urządzeń BT</span>
+        <label class="switch"><input type="checkbox" id="scanAll"><span></span></label></div>
+      <div class="small muted">Jeśli deska się łączy, ale nie zmienia koloru, przełącz „rodzaj komend”, a potem „cmdId”. Jeśli nie widać sterownika na liście, włącz „Szukaj wszystkich”.</div>
+      <div id="log"></div>
+    </div>
+  </details>
+</div>
+<div class="bar"><div id="msg" role="status"></div><button id="master">Zgaś wszystko</button></div>
+
+<script>
+(() => {
+'use strict';
+const $ = id => document.getElementById(id);
+const logEl = $('log');
+function log(...a){ const s=a.join(' '); console.log(s); logEl.textContent += new Date().toLocaleTimeString()+'  '+s+'\n'; logEl.scrollTop = logEl.scrollHeight; }
+const hex = u8 => Array.from(u8).map(b=>b.toString(16).padStart(2,'0')).join(' ');
+const sum8 = arr => arr.reduce((a,b)=>a+b,0) & 0xff;
+
+/* ---------- colour helpers ---------- */
+function hsvToRgb(h,s,v){ // h 0-360, s,v 0-1
+  const c=v*s, x=c*(1-Math.abs((h/60)%2-1)), m=v-c; let r=0,g=0,b=0;
+  if(h<60)[r,g,b]=[c,x,0]; else if(h<120)[r,g,b]=[x,c,0]; else if(h<180)[r,g,b]=[0,c,x];
+  else if(h<240)[r,g,b]=[0,x,c]; else if(h<300)[r,g,b]=[x,0,c]; else [r,g,b]=[c,0,x];
+  return [Math.round((r+m)*255),Math.round((g+m)*255),Math.round((b+m)*255)];
+}
+function rgbToHsv(r,g,b){ r/=255;g/=255;b/=255; const mx=Math.max(r,g,b),mn=Math.min(r,g,b),d=mx-mn; let h=0;
+  if(d){ if(mx===r)h=((g-b)/d)%6; else if(mx===g)h=(b-r)/d+2; else h=(r-g)/d+4; h*=60; if(h<0)h+=360; }
+  return [h, mx?d/mx:0, mx]; }
+const css = ([r,g,b]) => `rgb(${r},${g},${b})`;
+
+/* ---------- state ---------- */
+const DEF = {sync:true, dash:{h:220,s:1,b:100,on:true}, feet:{h:220,s:1,b:100,on:true}, zMode:'auto', zCmd:'11'};
+let st; try{ st = Object.assign({}, DEF, JSON.parse(localStorage.getItem('f31led')||'{}')); }catch(e){ st = structuredClone(DEF); }
+const save = () => { try{ localStorage.setItem('f31led', JSON.stringify(st)); }catch(e){} };
+let edit = 'dash'; // which zone the picker edits when not synced
+
+/* ---------- BLE base: coalescing writer ---------- */
+class Dev {
+  constructor(label, dot, sub, btn){ this.label=label; this.dot=$(dot); this.sub=$(sub); this.btn=$(btn); this.dev=null; this.ch=null; this.pending=new Map(); this.busy=false; }
+  status(t, cls){ this.sub.textContent=t; this.dot.className='dot'+(cls?' '+cls:''); }
+  get ok(){ return !!(this.ch && this.dev && this.dev.gatt.connected); }
+  async write(bytes){
+    if(!this.ok) return;
+    const data = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+    try{
+      if(this.ch.writeValueWithoutResponse && this.ch.properties.writeWithoutResponse) await this.ch.writeValueWithoutResponse(data);
+      else await this.ch.writeValue(data);
+      log(this.label,'→',hex(data));
+    }catch(e){ log(this.label,'błąd zapisu:',e.message); }
+  }
+  // queue keyed commands; only latest per key is sent, ~60ms spacing
+  send(key, bytesList){ this.pending.set(key, bytesList); this.pump(); }
+  async pump(){
+    if(this.busy) return; this.busy=true;
+    while(this.pending.size){
+      const [k,list] = this.pending.entries().next().value; this.pending.delete(k);
+      for(const b of list){ await this.write(this.wrap? this.wrap(b): b); await new Promise(r=>setTimeout(r,45)); }
+    }
+    this.busy=false;
+  }
+async onDisc(){
+    if(!this.ch) return;
+    this.ch=null; this.pending.clear();
+    if(!this.wanted){ this.idle(); return; }
+    this.btn.textContent='Przerwij';
+    for(const s of [1,2,4,8,15]){
+      this.status('wracam do połączenia…','busy');
+      await new Promise(r=>setTimeout(r,s*1000));
+      if(!this.wanted) return;
+      try{ await this.open(); return; }catch(e){ this.ch=null; log(this.label,'powrót:',e.message); }
+    }
+    this.wanted=false; this.idle();
+  }
+  idle(){ this.status('rozłączony',''); this.btn.textContent='Połącz'; }
+  async open(){
+    const srv = await this.dev.gatt.connect();
+    await this.setup(srv);
+    if(!this.wanted){ this.dev.gatt.disconnect(); return; }
+    this.status((this.dev.name||'połączono')+(this.info?' · '+this.info:''),'on');
+    this.btn.textContent='Rozłącz';
+    applyAll(true);
+  }
+  async connect(opts){
+    if(!navigator.bluetooth){ $('noBt').style.display='block'; return; }
+    try{
+      this.status('wybierz urządzenie…','busy');
+      const dev = await navigator.bluetooth.requestDevice(opts);
+      if(dev!==this.dev){ this.dev=dev; dev.addEventListener('gattserverdisconnected', ()=>{ if(this.dev===dev) this.onDisc(); }); }
+      this.wanted=true;
+      this.status('łączę z '+(dev.name||'urządzeniem')+'…','busy');
+      await this.open();
+    }catch(e){ this.wanted=false; this.ch=null; log(this.label,'połączenie:',e.message); this.status('nie połączono ('+e.message.slice(0,40)+')',''); }
+  }
+  disconnect(){ this.wanted=false; this.ch=null; this.pending.clear(); this.idle(); try{ this.dev && this.dev.gatt.disconnect(); }catch(e){} }
+}
+
+/* ---------- Lotus Lantern / ELK-BLEDOM (nogi) ---------- */
+const feet = new Dev('NOGI','fDot','fSub','fConn');
+feet.setup = async srv => {
+  const s = await srv.getPrimaryService(0xfff0);
+  feet.ch = await s.getCharacteristic(0xfff3);
+  feet.info='Lotus';
+};
+feet.power = on => feet.send('pow', [on ? [0x7e,0x04,0x04,0xf0,0x00,0x01,0xff,0x00,0xef] : [0x7e,0x04,0x04,0x00,0x00,0x00,0xff,0x00,0xef]]);
+feet.color = (r,g,b) => feet.send('col', [[0x7e,0x07,0x05,0x03,r,g,b,0x10,0xef]]);
+
+/* ---------- Zengge LEDnetWF (deska) ---------- */
+const dash = new Dev('DESKA','dDot','dSub','dConn');
+let zSeq = 0, zProduct = null, zVer = null;
+const SIMPLE9 = [0x07,0x0e,0x1e,0x29,0x35,0x33];
+const SIMPLE_RGB = [0x08,0x3c,0xa1];
+const SIMPLE_RGBW = [0x06,0x44,0x48,0x54];
+const NO_V2_POWER = [0x44,0x54,0xa1,0xa2,0xe1,0xe2];
+function zWrap(payload, cmdId){
+  const n = payload.length, p = new Uint8Array(8+n);
+  p.set([0x00, (zSeq++)&0xff, 0x80, 0x00, (n>>8)&0xff, n&0xff, (n+1)&0xff, cmdId ?? +st.zCmd], 0);
+  p.set(payload, 8); return p;
+}
+dash.wrap = b => zWrap(b);
+function zFamily(){
+  if(st.zMode!=='auto') return st.zMode;
+  if(dash.dev && /^IOTB/i.test(dash.dev.name||'')) return 'e0';
+  if(zProduct===0xa2) return '46';
+  if(zProduct!=null && (SIMPLE9.includes(zProduct)||SIMPLE_RGB.includes(zProduct)||SIMPLE_RGBW.includes(zProduct))) return '31';
+  return '3b';
+}
+function hsBytes(h,s){ const packed = (Math.round(h)%360<<7) | Math.round(s*100); return [(packed>>8)&0xff, packed&0xff]; }
+dash.setup = async srv => {
+  zProduct = zVer = null;
+  const s = await srv.getPrimaryService(0xffff);
+  dash.ch = await s.getCharacteristic(0xff01);
+  try{
+    const n = await s.getCharacteristic(0xff02);
+    n.addEventListener('characteristicvaluechanged', ev => zNotify(new Uint8Array(ev.target.value.buffer)));
+    await n.startNotifications();
+  }catch(e){ log('DESKA notify:',e.message); }
+  dash.info='Zengge';
+  // state query (expects reply → cmdId 0x0A)
+  const q = /^IOTB/i.test(dash.dev.name||'') ? [0xea,0x81,0x8a,0x8b] : [0x81,0x8a,0x8b,0x96];
+  await dash.write(zWrap(q, 0x0a));
+};
+function zNotify(d){
+  log('DESKA ←', hex(d));
+  if(d.length<9) return;
+  let p = d.slice(8); const before = zProduct+'/'+zVer;
+  if(p[0]===0x7b){ // JSON wrapped
+    try{ const j = JSON.parse(new TextDecoder().decode(p)); if(j.payload) p = Uint8Array.from(j.payload.match(/../g).map(x=>parseInt(x,16))); }catch(e){}
+  }
+  if(p[0]===0x81 && p.length>=11){ zProduct=p[1]; zVer=p[10]; }
+  else if(p[0]===0xea && p[1]===0x81 && p.length>=6){ zProduct=(p[3]<<8)|p[4]; zVer=p[5]; }
+  if(zProduct!=null){ dash.info = 'Zengge · produkt 0x'+zProduct.toString(16)+' · v'+zVer+' · tryb '+zFamily(); if(dash.ok) dash.status((dash.dev.name||'')+' · '+dash.info,'on'); log('DESKA produkt 0x'+zProduct.toString(16),'wersja',zVer,'→ rodzina',zFamily()); if(before!==zProduct+'/'+zVer) applyAll(true); }
+}
+dash.power = on => {
+  const f = zFamily();
+  let c;
+  if(f==='e0') c = [0xe0,0x01,0x00,on?0x23:0x24,0,0,0,0,0,0,0,0,0,0];
+  else if(f==='46' || (zProduct!=null && NO_V2_POWER.includes(zProduct))){ const b=[0x71,on?0x23:0x24,0x0f]; c=[...b,sum8(b)]; }
+  else { // starsze firmware zna tylko 71, nowsze 3B; nieznaną komendę sterownik pomija
+    const old=[0x71,on?0x23:0x24,0x0f];
+    c = on ? [0x3b,0x23,0,0,0,0,0,0,0,0x32,0,0,0x90] : [0x3b,0x24,0,0,0,0,0,0,0,0x32,0,0,0x91];
+    dash.send('pow',[c,[...old,sum8(old)]]); return;
+  }
+  dash.send('pow',[c]);
+};
+dash.color = (h,s,bPct) => {
+  const f = zFamily();
+  const [r,g,b] = hsvToRgb(h,s,bPct/100);
+  let c;
+  if(f==='3b'){ const [hi,lo]=hsBytes(h,s); const x=[0x3b,0xa1,hi,lo,bPct,0,0,0,0,0,0,0]; c=[...x,sum8(x)]; }
+  else if(f==='e0'){ const [hi,lo]=hsBytes(h,s); c=[0xe0,0x01,0x00,0xa1,hi,lo,bPct,0,0,0,0,0,0,0]; }
+  else if(f==='46'){ const x=[0x46,r,g,b,0,0]; c=[...x,sum8(x)]; }
+  else { // 31
+    let x;
+    if(zProduct!=null && SIMPLE_RGB.includes(zProduct)) x=[0x31,r,g,b,0,0,0x0f];
+    else if(zProduct!=null && SIMPLE_RGBW.includes(zProduct)) x=[0x31,r,g,b,0,0xf0,0x0f];
+    else x=[0x31,r,g,b,0,0,0xf0,0x0f];
+    c=[...x,sum8(x)];
+  }
+  dash.send('col',[c]);
+};
+
+/* ---------- apply ---------- */
+let lastSent = {dash:null, feet:null};
+function applyZone(z, force){
+  const S = st[z], key = JSON.stringify(S);
+  if(!force && lastSent[z]===key) return;
+  const prev = lastSent[z] ? JSON.parse(lastSent[z]) : null; lastSent[z]=key;
+  const d = z==='dash'?dash:feet;
+  if(!d.ok) return;
+  if(!S.on) d.pending.delete('col');
+  if(force || !prev || prev.on!==S.on) d.power(S.on);
+  if(S.on){
+    if(z==='dash') dash.color(S.h,S.s,S.b);
+    else { const [r,g,b]=hsvToRgb(S.h,S.s,S.b/100); feet.color(r,g,b); }
+  }
+}
+function applyAll(force){ applyZone('dash',force); applyZone('feet',force); render(); save(); }
+
+/* ---------- UI ---------- */
+const wheel = $('wheel'), ctx = wheel.getContext('2d'), knob = $('knob');
+function drawWheel(){
+  const W=wheel.width, R=W/2, img=ctx.createImageData(W,W);
+  for(let y=0;y<W;y++)for(let x=0;x<W;x++){
+    const dx=x-R, dy=y-R, d=Math.sqrt(dx*dx+dy*dy), i=(y*W+x)*4;
+    if(d>R){ img.data[i+3]=0; continue; }
+    let h=Math.atan2(dy,dx)*180/Math.PI; if(h<0)h+=360;
+    const [r,g,b]=hsvToRgb(h, Math.min(1,d/R), 1);
+    img.data[i]=r; img.data[i+1]=g; img.data[i+2]=b; img.data[i+3]= d>R-1.5 ? 255*(R-d)/1.5 : 255;
+  }
+  ctx.putImageData(img,0,0);
+}
+function targets(){ return st.sync ? ['dash','feet'] : [edit]; }
+function cur(){ return st[st.sync ? 'dash' : edit]; }
+function setColor(h,s){ for(const z of targets()){ st[z].h=h; st[z].s=s; st[z].on=true; } applyAll(); }
+function pick(ev){
+  const r = wheel.getBoundingClientRect(), R=r.width/2;
+  const x = ev.clientX - r.left - R, y = ev.clientY - r.top - R;
+  let h=Math.atan2(y,x)*180/Math.PI; if(h<0)h+=360;
+  const s=Math.min(1,Math.sqrt(x*x+y*y)/R);
+  setColor(h,s);
+}
+let dragging=false;
+wheel.addEventListener('pointerdown',e=>{dragging=true; wheel.setPointerCapture(e.pointerId); pick(e);});
+wheel.addEventListener('pointermove',e=>{ if(dragging) pick(e); });
+wheel.addEventListener('pointerup',()=>dragging=false);
+wheel.addEventListener('pointercancel',()=>dragging=false);
+
+const PRESETS = ['#ff0000','#ff5a00','#ffb000','#ffffff','#00ff40','#00e5ff','#0050ff','#7a00ff','#ff00c8','#ff2a55'];
+const swEl = $('sw');
+PRESETS.forEach(c=>{ const d=document.createElement('div'); d.className='sw'; d.style.background=c; d.onclick=()=>{ const n=parseInt(c.slice(1),16); const [h,s]=rgbToHsv(n>>16,(n>>8)&255,n&255); setColor(h,s); }; swEl.appendChild(d); });
+
+$('bright').addEventListener('input',e=>{ for(const z of targets()) { st[z].b=+e.target.value; st[z].on=true; } applyAll(); });
+$('sync').addEventListener('change',e=>{
+  st.sync=e.target.checked;
+  if(st.sync){ st.feet = Object.assign({}, st.dash); }
+  applyAll();
+});
+document.querySelectorAll('#seg button').forEach(b=>b.onclick=()=>{ edit=b.dataset.z; render(); });
+$('pDash').addEventListener('change',e=>{ st.dash.on=e.target.checked; if(st.sync) st.feet.on=st.dash.on; applyAll(); });
+$('pFeet').addEventListener('change',e=>{ st.feet.on=e.target.checked; if(st.sync) st.dash.on=st.feet.on; applyAll(); });
+const wait = ms => new Promise(r=>setTimeout(r,ms));
+const NAMES = {dash:'Deska', feet:'Nogi'};
+let offRun = 0;
+async function allOff(){
+  const run = ++offRun;
+  st.dash.on=st.feet.on=false; applyAll(true);
+  $('msg').textContent='Gaszę…';
+  // Zapisy idą bez potwierdzenia, więc gaszenie powtarzamy.
+  for(let i=0;i<2;i++){ await wait(350); if(run!==offRun || st.dash.on || st.feet.on) return; applyAll(true); }
+  await wait(350); if(run!==offRun || st.dash.on || st.feet.on) return;
+  const missing = ['dash','feet'].filter(z=>!(z==='dash'?dash:feet).ok).map(z=>NAMES[z]);
+  $('msg').textContent = missing.length ? missing.join(' i ')+': brak połączenia. Połącz, a zgaśnie od razu.' : 'Wysłano gaszenie do obu stref.';
+}
+$('master').onclick=()=>{ if(st.dash.on||st.feet.on) allOff(); else { st.dash.on=st.feet.on=true; applyAll(true); } };
+document.querySelectorAll('.viz .zone').forEach(g=>g.onclick=()=>{ edit=g.dataset.zone; st.sync=false; render(); save(); });
+$('zMode').value=st.zMode; $('zCmd').value=st.zCmd;
+$('zMode').onchange=e=>{ st.zMode=e.target.value; log('Zengge tryb →',zFamily()); applyAll(true); };
+$('zCmd').onchange=e=>{ st.zCmd=e.target.value; applyAll(true); };
+
+function render(){
+  $('sync').checked = st.sync;
+  $('seg').classList.toggle('disabled', st.sync);
+  $('syncHint').textContent = st.sync ? 'Deska i nogi świecą tak samo' : 'Wybierz strefę i ustaw kolor osobno';
+  document.querySelectorAll('#seg button').forEach(b=>b.classList.toggle('active', b.dataset.z===edit));
+  $('pDash').checked = st.dash.on; $('pFeet').checked = st.feet.on;
+  const c = cur();
+  const R = wheel.getBoundingClientRect().width/2 || 150, a=c.h*Math.PI/180;
+  knob.style.left = (R + Math.cos(a)*c.s*R)+'px'; knob.style.top = (R + Math.sin(a)*c.s*R)+'px';
+  knob.style.background = css(hsvToRgb(c.h,c.s,1));
+  $('bright').value = c.b; $('bVal').textContent = c.b+'%';
+  $('bright').style.setProperty('--cur', css(hsvToRgb(c.h,c.s,1)));
+  // visualisation
+  for(const z of ['dash','feet']){ const S=st[z], root=document.documentElement.style;
+    root.setProperty('--'+z, css(hsvToRgb(S.h,S.s,1)));
+    root.setProperty('--'+z+'-l', S.on ? .25+.0075*S.b : 0); }
+  const anyOn = st.dash.on||st.feet.on;
+  $('master').textContent = anyOn ? 'Zgaś wszystko' : 'Zapal'; $('master').classList.toggle('dark',!anyOn);
+  if(anyOn) $('msg').textContent='';
+}
+
+$('dConn').onclick = () => dash.ok||dash.wanted ? dash.disconnect() : dash.connect(
+  $('scanAll').checked ? {acceptAllDevices:true, optionalServices:[0xffff,0xfff0]}
+  : {filters:[{namePrefix:'LEDnetWF'},{namePrefix:'IOTWF'},{namePrefix:'IOTB'},{services:[0xffff]}], optionalServices:[0xffff]});
+$('fConn').onclick = () => feet.ok||feet.wanted ? feet.disconnect() : feet.connect(
+  $('scanAll').checked ? {acceptAllDevices:true, optionalServices:[0xfff0,0xffff]}
+  : {filters:[{namePrefix:'ELK'},{namePrefix:'MELK'},{namePrefix:'BLEDOM'},{namePrefix:'LEDBLE'},{namePrefix:'LED-'},{services:[0xfff0]}], optionalServices:[0xfff0]});
+
+if(!navigator.bluetooth) $('noBt').style.display='block';
+drawWheel(); render(); window.addEventListener('resize',render);
+log('Gotowe. Połącz deskę i nogi.');
+})();
+</script>
+</body>
+</html>

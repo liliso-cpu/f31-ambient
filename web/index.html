@@ -49,7 +49,7 @@
   .devs{display:grid;grid-template-columns:1fr 1fr;gap:10px}
   .dev{min-width:0;background:var(--panel2);border:1px solid var(--line);border-radius:14px;padding:11px}
   .dev .name{font-weight:700;font-size:14px}
-  .dev .sub{font-size:12px;color:var(--muted);margin:2px 0 9px;min-height:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .dev .sub{font-size:12px;color:var(--muted);margin:2px 0 9px;min-height:16px;}
   .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:#555;margin-right:6px;vertical-align:1px}
   .dot.on{background:var(--ok);box-shadow:0 0 8px var(--ok)}
   .dot.busy{background:var(--warn)}
@@ -325,18 +325,43 @@ class Dev {
     }
     this.busy=false;
   }
-async onDisc(){
+  onDisc(){
     if(!this.ch) return;
     this.ch=null; this.pending.clear();
-    if(!this.wanted){ this.idle(); return; }
-    this.btn.textContent='Przerwij';
-    for(const s of [1,2,4,8,15]){
-      this.status('wracam do połączenia…','busy');
-      await new Promise(r=>setTimeout(r,s*1000));
-      if(!this.wanted) return;
-      try{ await this.open(); return; }catch(e){ this.ch=null; log(this.label,'powrót:',errText(e)); }
-    }
-    this.wanted=false; this.idle();
+    log(this.label,'połączenie przerwane');
+    if(this.wanted) this.back([1,2,4,8,15]); else this.idle();
+  }
+  // Powrót do już wybranego urządzenia, bez okna wyboru. Zawsze działa najwyżej jedna pętla.
+  async back(delays){
+    this.delays=delays; this.tries=0; this.wanted=true; this.lost=false;
+    if(this.looping){ if(this.wake) this.wake(); return; }
+    this.looping=true; this.btn.textContent='Przerwij';
+    try{
+      while(this.wanted && this.tries<this.delays.length){
+        this.status('wracam do połączenia…','busy');
+        const s=this.delays[this.tries++];
+        await new Promise(r=>{ this.wake=r; setTimeout(r,s*1000); }); this.wake=null;
+        if(!this.wanted) break;
+        try{ await this.open(); if(this.ok){ this.pick=false; log(this.label,'połączono ponownie'); return; } }
+        catch(e){ this.ch=null; log(this.label,'powrót:',errText(e)); }
+      }
+      if(!this.wanted){ this.idle(); return; }
+      this.wanted=false; this.lost=true; this.idle();
+      try{ this.dev.gatt.disconnect(); }catch(_){}
+      this.status(this.pick?'nie odpowiada – dotknij Połącz i wybierz z listy':'nie odpowiada – dotknij Połącz','');
+    }finally{ this.looping=false; }
+  }
+  // iPhone usypia stronę w tle i zrywa Bluetooth, więc po powrocie łączymy od razu.
+  resume(){
+    if(!this.dev || !(this.wanted||this.lost) || this.ok) return;
+    if(this.ch){ this.ch=null; this.pending.clear(); }
+    else if(this.wanted && !this.looping) return; // pierwsze łączenie jeszcze trwa
+    log(this.label,'powrót do aplikacji, łączę ponownie');
+    this.back([0,1,2,4,8]);
+  }
+  use(dev){
+    if(dev===this.dev) return;
+    this.dev=dev; dev.addEventListener('gattserverdisconnected', ()=>{ if(this.dev===dev) this.onDisc(); });
   }
   idle(){ this.status('rozłączony',''); this.btn.textContent='Połącz'; }
   async open(){
@@ -356,37 +381,45 @@ async onDisc(){
   async connect(){
     if(!navigator.bluetooth){ $('noBt').style.display='block'; return; }
     if(this.choosing) return; // okno wyboru jest już otwarte
+    if(this.dev && !this.pick){ this.pick=true; this.back([0,1,3]); return; }
     this.choosing=true;
     const all = this.showAll || $('scanAll').checked;
     const optionalServices = this.services.map(uuid);
     const opts = all ? {acceptAllDevices:true, optionalServices}
       : {filters:this.prefixes.map(namePrefix=>({namePrefix})), optionalServices};
-    let dev;
+    let dev; const t0=Date.now();
     try{
       this.status('wybierz urządzenie…','busy');
       log(this.label,'szukam:',all?'wszystkie urządzenia':this.prefixes.join(', '));
       dev = await navigator.bluetooth.requestDevice(opts);
     }catch(e){
       log(this.label,'wybór urządzenia:',errText(e));
-      this.showAll=true;
-      this.status('nie wybrano – dotknij ponownie, pokażę wszystkie','');
+      if(Date.now()-t0<700){ // nikt nie zdążył nic wybrać: lista się nie otworzyła
+        log(this.label,'lista się nie otworzyła, przeglądarka odmówiła od razu');
+        this.status('Bluefy nie otworzył listy. Zamknij Bluefy całkiem i otwórz ponownie.','');
+        return;
+      }
+      this.showAll=!all;
+      this.status(all?'nie wybrano lampek – dotknij Połącz':'nie wybrano lampek – dotknij Połącz, pokażę wszystkie urządzenia','');
       return;
     }finally{ this.choosing=false; }
     log(this.label,'wybrano:',dev.name||'bez nazwy');
     try{
-      if(dev!==this.dev){ this.dev=dev; dev.addEventListener('gattserverdisconnected', ()=>{ if(this.dev===dev) this.onDisc(); }); }
+      this.use(dev); this.lost=false;
       this.wanted=true;
       this.status('łączę z '+(dev.name||'urządzeniem')+'…','busy');
       await this.open();
+      this.pick=this.showAll=false;
+      try{ localStorage.setItem('f31dev'+this.label, dev.id); }catch(_){}
       log(this.label,'połączono');
     }catch(e){
-      this.wanted=false; this.ch=null;
+      this.wanted=false; this.ch=null; this.pick=true;
       try{ dev.gatt.disconnect(); }catch(_){}
       log(this.label,'błąd, etap „'+this.step+'”:',errText(e));
       this.status('nie połączono – szczegóły w dzienniku','');
     }
   }
-  disconnect(){ this.wanted=false; this.ch=null; this.pending.clear(); this.idle(); try{ this.dev && this.dev.gatt.disconnect(); }catch(e){} }
+  disconnect(){ this.wanted=this.lost=this.pick=false; if(this.wake) this.wake(); this.ch=null; this.pending.clear(); this.idle(); try{ this.dev && this.dev.gatt.disconnect(); }catch(e){} }
 }
 
 /* ---------- Lotus Lantern / ELK-BLEDOM (nogi) ---------- */
@@ -585,7 +618,16 @@ $('fConn').onclick = () => feet.ok||feet.wanted ? feet.disconnect() : feet.conne
 
 if(!navigator.bluetooth) $('noBt').style.display='block';
 drawWheel(); render(); window.addEventListener('resize',render);
-log('Wersja 3. Połącz deskę i nogi.');
+log('Wersja 4. Połącz deskę i nogi.');
+const resumeAll = () => { if(document.visibilityState==='visible'){ dash.resume(); feet.resume(); } };
+document.addEventListener('visibilitychange',resumeAll); window.addEventListener('pageshow',resumeAll); window.addEventListener('focus',resumeAll);
+// Jeśli przeglądarka pamięta wybrane urządzenia, łączymy bez pytania.
+if(navigator.bluetooth && navigator.bluetooth.getDevices) navigator.bluetooth.getDevices().then(list=>{
+  log('Zapamiętane urządzenia:',list.length);
+  for(const d of [dash,feet]){ let id; try{ id=localStorage.getItem('f31dev'+d.label); }catch(_){}
+    const dev=id && list.find(x=>x.id===id); if(dev && !d.dev && !d.choosing){ d.use(dev); d.back([0,1,3]); } }
+},e=>log('Zapamiętane urządzenia:',errText(e)));
+else log('Zapamiętane urządzenia: przeglądarka tego nie obsługuje');
 if(navigator.bluetooth && navigator.bluetooth.getAvailability) navigator.bluetooth.getAvailability().then(v=>log('Bluetooth dostępny:',v?'tak':'NIE'),e=>log('Bluetooth:',errText(e)));
 // Kopia strony na garaż bez zasięgu, o ile przeglądarka na to pozwala.
 if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').then(()=>log('Tryb bez internetu: zapisany'),e=>log('Tryb bez internetu:',errText(e)));

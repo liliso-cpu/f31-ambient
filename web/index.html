@@ -245,6 +245,9 @@
   <details>
     <summary>Ustawienia i diagnostyka</summary>
     <div class="card" style="margin-top:6px">
+      <div class="setrow"><span>Nogi – test czerwonego</span></div>
+      <div id="fTest" style="display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin:0 0 8px"></div>
+      <div class="small muted" id="fTestMsg" style="margin-bottom:14px">Połącz nogi i dotykaj po kolei A–E. Każdy przycisk świeci na czerwono innym sposobem. Zostaw ten, który daje najczystszą czerwień.</div>
       <div class="setrow"><span>Zengge – rodzaj komend</span>
         <select id="zMode">
           <option value="auto">Automatycznie</option>
@@ -285,7 +288,7 @@ function rgbToHsv(r,g,b){ r/=255;g/=255;b/=255; const mx=Math.max(r,g,b),mn=Math
 const css = ([r,g,b]) => `rgb(${r},${g},${b})`;
 
 /* ---------- state ---------- */
-const DEF = {sync:true, dash:{h:220,s:1,b:100,on:true}, feet:{h:220,s:1,b:100,on:true}, zMode:'auto', zCmd:'11'};
+const DEF = {sync:true, dash:{h:220,s:1,b:100,on:true}, feet:{h:220,s:1,b:100,on:true}, zMode:'auto', zCmd:'11', fCol:''};
 let st; try{ st = Object.assign({}, DEF, JSON.parse(localStorage.getItem('f31led')||'{}')); }catch(e){ st = structuredClone(DEF); }
 const save = () => { try{ localStorage.setItem('f31led', JSON.stringify(st)); }catch(e){} };
 let edit = 'dash'; // which zone the picker edits when not synced
@@ -376,6 +379,7 @@ class Dev {
     if(!this.wanted){ this.dev.gatt.disconnect(); return; }
     this.status((this.dev.name||'połączono')+(this.info?' · '+this.info:''),'on');
     this.btn.textContent='Rozłącz';
+    const other = this===feet?dash:feet; if(!other.ok) edit = this===feet?'feet':'dash'; // koło steruje tym, co jest połączone
     applyAll(true);
   }
   async connect(){
@@ -435,7 +439,14 @@ feet.setup = async srv => {
   feet.info='Lotus';
 };
 feet.power = on => feet.send('pow', [on ? [0x7e,0x04,0x04,0xf0,0x00,0x01,0xff,0x00,0xef] : [0x7e,0x04,0x04,0x00,0x00,0x00,0xff,0x00,0xef]]);
-feet.color = (r,g,b) => feet.send('col', [feet.ddm ? [0x7e,0x00,0x05,0x03,r,g,b,0x00,0xef] : [0x7e,0x07,0x05,0x03,r,g,b,0x10,0xef]]);
+// Warianty ramki koloru; właściwy dla danego sterownika wybiera się testem w ustawieniach.
+const FEET_COLOR = {
+  A:(r,g,b)=>[[0x7e,0x00,0x05,0x03,r,g,b,0x00,0xef]],
+  B:(r,g,b)=>[[0x7e,0x07,0x05,0x03,r,g,b,0x10,0xef]],
+  C:(r,g,b)=>[[0x7e,0x07,0x05,0x03,r,g,b,0x00,0xef]],
+  D:(r,g,b)=>[[0x7e,0x00,0x05,0x01,0,0,0,0,0xef],[0x7e,0x00,0x05,0x03,r,g,b,0x00,0xef]], // najpierw biel na zero
+};
+feet.color = (r,g,b) => feet.send('col', (FEET_COLOR[st.fCol] || FEET_COLOR[feet.ddm?'A':'B'])(r,g,b));
 
 /* ---------- Zengge LEDnetWF (deska) ---------- */
 const dash = new Dev('DESKA','dDot','dSub','dConn');
@@ -544,7 +555,10 @@ function drawWheel(){
 }
 function targets(){ return st.sync ? ['dash','feet'] : [edit]; }
 function cur(){ return st[st.sync ? 'dash' : edit]; }
-function setColor(h,s){ for(const z of targets()){ st[z].h=h; st[z].s=s; st[z].on=true; } applyAll(); }
+function setColor(h,s){ for(const z of targets()){ st[z].h=h; st[z].s=s; st[z].on=true; } applyAll();
+  if(!st.sync && !(edit==='dash'?dash:feet).ok && (edit==='dash'?feet:dash).ok)
+    $('msg').textContent = edit==='dash' ? 'Zmieniasz kolor deski, a połączone są tylko nogi. Wybierz „Nogi”.' : 'Zmieniasz kolor nóg, a połączona jest tylko deska. Wybierz „Deska”.';
+}
 function pick(ev){
   const r = wheel.getBoundingClientRect(), R=r.width/2;
   const x = ev.clientX - r.left - R, y = ev.clientY - r.top - R;
@@ -586,6 +600,22 @@ async function allOff(){
 }
 $('master').onclick=()=>{ if(st.dash.on||st.feet.on) allOff(); else { st.dash.on=st.feet.on=true; applyAll(true); } };
 document.querySelectorAll('.viz .zone').forEach(g=>g.onclick=()=>{ edit=g.dataset.zone; st.sync=false; render(); save(); });
+const paintTest = () => { for(const b of $('fTest').children) b.style.background = b.textContent===st.fCol ? 'var(--accent,#3f7cff)' : ''; };
+for(const k of ['A','B','C','D','E']){
+  const b=document.createElement('button'); b.className='btn'; b.textContent=k; b.style.cssText='padding:12px 0;min-height:44px'; $('fTest').appendChild(b);
+  b.onclick=()=>{
+    if(!feet.ok){ $('fTestMsg').textContent='Najpierw połącz nogi.'; return; }
+    log('NOGI test czerwonego:',k);
+    if(k==='E'){ // wbudowany program sterownika „czerwony stały”, tylko do porównania
+      feet.send('col',[[0x7e,0x05,0x03,0x80,0x03,0xff,0xff,0x00,0xef]]);
+      $('fTestMsg').textContent='E: czerwony wbudowany w sterownik, tylko do porównania. Kolory z koła nadal idą sposobem '+(st.fCol||(feet.ddm?'A':'B'))+'.'; return;
+    }
+    st.fCol=k; st.sync=false; edit='feet'; st.feet={h:0,s:1,b:100,on:true};
+    paintTest(); applyAll(true);
+    $('fTestMsg').textContent='Wybrany sposób '+k+'. Czy nogi świecą czystą czerwienią?';
+  };
+}
+paintTest();
 $('zMode').value=st.zMode; $('zCmd').value=st.zCmd;
 $('zMode').onchange=e=>{ st.zMode=e.target.value; log('Zengge tryb →',zFamily()); applyAll(true); };
 $('zCmd').onchange=e=>{ st.zCmd=e.target.value; applyAll(true); };
@@ -618,7 +648,7 @@ $('fConn').onclick = () => feet.ok||feet.wanted ? feet.disconnect() : feet.conne
 
 if(!navigator.bluetooth) $('noBt').style.display='block';
 drawWheel(); render(); window.addEventListener('resize',render);
-log('Wersja 4. Połącz deskę i nogi.');
+log('Wersja 5. Połącz deskę i nogi.');
 const resumeAll = () => { if(document.visibilityState==='visible'){ dash.resume(); feet.resume(); } };
 document.addEventListener('visibilitychange',resumeAll); window.addEventListener('pageshow',resumeAll); window.addEventListener('focus',resumeAll);
 // Jeśli przeglądarka pamięta wybrane urządzenia, łączymy bez pytania.

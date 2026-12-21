@@ -290,6 +290,17 @@ let st; try{ st = Object.assign({}, DEF, JSON.parse(localStorage.getItem('f31led
 const save = () => { try{ localStorage.setItem('f31led', JSON.stringify(st)); }catch(e){} };
 let edit = 'dash'; // which zone the picker edits when not synced
 
+// Bluefy potrafi odrzucić z pustym opisem, a nawet bez obiektu Error.
+function errText(e){
+  if(e==null) return 'brak opisu błędu';
+  if(typeof e!=='object') return String(e)||'pusty błąd';
+  const t=[e.name,e.message,e.code].filter(x=>x!==undefined&&x!=='').join(' / ');
+  let j=''; try{ j=JSON.stringify(e); }catch(_){}
+  return t || (j && j!=='{}' ? j : 'pusty błąd');
+}
+const uuid = n => '0000'+n.toString(16).padStart(4,'0')+'-0000-1000-8000-00805f9b34fb';
+const limit = (p,ms,what) => Promise.race([p,new Promise((_,no)=>setTimeout(()=>no(new Error('przekroczony czas: '+what)),ms))]);
+
 /* ---------- BLE base: coalescing writer ---------- */
 class Dev {
   constructor(label, dot, sub, btn){ this.label=label; this.dot=$(dot); this.sub=$(sub); this.btn=$(btn); this.dev=null; this.ch=null; this.pending=new Map(); this.busy=false; }
@@ -302,7 +313,7 @@ class Dev {
       if(this.ch.writeValueWithoutResponse && this.ch.properties.writeWithoutResponse) await this.ch.writeValueWithoutResponse(data);
       else await this.ch.writeValue(data);
       log(this.label,'→',hex(data));
-    }catch(e){ log(this.label,'błąd zapisu:',e.message); }
+    }catch(e){ log(this.label,'błąd zapisu:',errText(e)); }
   }
   // queue keyed commands; only latest per key is sent, ~60ms spacing
   send(key, bytesList){ this.pending.set(key, bytesList); this.pump(); }
@@ -323,29 +334,57 @@ async onDisc(){
       this.status('wracam do połączenia…','busy');
       await new Promise(r=>setTimeout(r,s*1000));
       if(!this.wanted) return;
-      try{ await this.open(); return; }catch(e){ this.ch=null; log(this.label,'powrót:',e.message); }
+      try{ await this.open(); return; }catch(e){ this.ch=null; log(this.label,'powrót:',errText(e)); }
     }
     this.wanted=false; this.idle();
   }
   idle(){ this.status('rozłączony',''); this.btn.textContent='Połącz'; }
   async open(){
-    const srv = await this.dev.gatt.connect();
-    await this.setup(srv);
+    this.step='łączenie';
+    const srv = await limit(this.dev.gatt.connect(),15000,'łączenie');
+    this.step='usługi';
+    try{ await limit(this.setup(srv),15000,'usługi'); }
+    catch(e){
+      try{ log(this.label,'usługi w urządzeniu:',(await limit(srv.getPrimaryServices(),4000,'lista usług')).map(x=>x.uuid).join(', ')||'brak'); }catch(x){ log(this.label,'lista usług:',errText(x)); }
+      throw e;
+    }
     if(!this.wanted){ this.dev.gatt.disconnect(); return; }
     this.status((this.dev.name||'połączono')+(this.info?' · '+this.info:''),'on');
     this.btn.textContent='Rozłącz';
     applyAll(true);
   }
-  async connect(opts){
+  async connect(){
     if(!navigator.bluetooth){ $('noBt').style.display='block'; return; }
+    if(this.choosing) return; // okno wyboru jest już otwarte
+    this.choosing=true;
+    const all = this.showAll || $('scanAll').checked;
+    const optionalServices = this.services.map(uuid);
+    const opts = all ? {acceptAllDevices:true, optionalServices}
+      : {filters:this.prefixes.map(namePrefix=>({namePrefix})), optionalServices};
+    let dev;
     try{
       this.status('wybierz urządzenie…','busy');
-      const dev = await navigator.bluetooth.requestDevice(opts);
+      log(this.label,'szukam:',all?'wszystkie urządzenia':this.prefixes.join(', '));
+      dev = await navigator.bluetooth.requestDevice(opts);
+    }catch(e){
+      log(this.label,'wybór urządzenia:',errText(e));
+      this.showAll=true;
+      this.status('nie wybrano – dotknij ponownie, pokażę wszystkie','');
+      return;
+    }finally{ this.choosing=false; }
+    log(this.label,'wybrano:',dev.name||'bez nazwy');
+    try{
       if(dev!==this.dev){ this.dev=dev; dev.addEventListener('gattserverdisconnected', ()=>{ if(this.dev===dev) this.onDisc(); }); }
       this.wanted=true;
       this.status('łączę z '+(dev.name||'urządzeniem')+'…','busy');
       await this.open();
-    }catch(e){ this.wanted=false; this.ch=null; log(this.label,'połączenie:',e.message); this.status('nie połączono ('+e.message.slice(0,40)+')',''); }
+      log(this.label,'połączono');
+    }catch(e){
+      this.wanted=false; this.ch=null;
+      try{ dev.gatt.disconnect(); }catch(_){}
+      log(this.label,'błąd, etap „'+this.step+'”:',errText(e));
+      this.status('nie połączono – szczegóły w dzienniku','');
+    }
   }
   disconnect(){ this.wanted=false; this.ch=null; this.pending.clear(); this.idle(); try{ this.dev && this.dev.gatt.disconnect(); }catch(e){} }
 }
@@ -353,8 +392,11 @@ async onDisc(){
 /* ---------- Lotus Lantern / ELK-BLEDOM (nogi) ---------- */
 const feet = new Dev('NOGI','fDot','fSub','fConn');
 feet.setup = async srv => {
-  const s = await srv.getPrimaryService(0xfff0);
-  feet.ch = await s.getCharacteristic(0xfff3);
+  let last;
+  for(const [svc,chr] of [[0xfff0,0xfff3],[0xffe0,0xffe1]]){
+    try{ feet.ch = await (await srv.getPrimaryService(uuid(svc))).getCharacteristic(uuid(chr)); break; }catch(e){ last=e; }
+  }
+  if(!feet.ch) throw last;
   feet.info='Lotus';
 };
 feet.power = on => feet.send('pow', [on ? [0x7e,0x04,0x04,0xf0,0x00,0x01,0xff,0x00,0xef] : [0x7e,0x04,0x04,0x00,0x00,0x00,0xff,0x00,0xef]]);
@@ -383,13 +425,13 @@ function zFamily(){
 function hsBytes(h,s){ const packed = (Math.round(h)%360<<7) | Math.round(s*100); return [(packed>>8)&0xff, packed&0xff]; }
 dash.setup = async srv => {
   zProduct = zVer = null;
-  const s = await srv.getPrimaryService(0xffff);
-  dash.ch = await s.getCharacteristic(0xff01);
+  const s = await srv.getPrimaryService(uuid(0xffff));
+  dash.ch = await s.getCharacteristic(uuid(0xff01));
   try{
-    const n = await s.getCharacteristic(0xff02);
+    const n = await s.getCharacteristic(uuid(0xff02));
     n.addEventListener('characteristicvaluechanged', ev => zNotify(new Uint8Array(ev.target.value.buffer)));
     await n.startNotifications();
-  }catch(e){ log('DESKA notify:',e.message); }
+  }catch(e){ log('DESKA notify:',errText(e)); }
   dash.info='Zengge';
   // state query (expects reply → cmdId 0x0A)
   const q = /^IOTB/i.test(dash.dev.name||'') ? [0xea,0x81,0x8a,0x8b] : [0x81,0x8a,0x8b,0x96];
@@ -534,16 +576,18 @@ function render(){
   if(anyOn) $('msg').textContent='';
 }
 
-$('dConn').onclick = () => dash.ok||dash.wanted ? dash.disconnect() : dash.connect(
-  $('scanAll').checked ? {acceptAllDevices:true, optionalServices:[0xffff,0xfff0]}
-  : {filters:[{namePrefix:'LEDnetWF'},{namePrefix:'IOTWF'},{namePrefix:'IOTB'},{services:[0xffff]}], optionalServices:[0xffff]});
-$('fConn').onclick = () => feet.ok||feet.wanted ? feet.disconnect() : feet.connect(
-  $('scanAll').checked ? {acceptAllDevices:true, optionalServices:[0xfff0,0xffff]}
-  : {filters:[{namePrefix:'ELK'},{namePrefix:'MELK'},{namePrefix:'BLEDOM'},{namePrefix:'LEDBLE'},{namePrefix:'LED-'},{services:[0xfff0]}], optionalServices:[0xfff0]});
+dash.prefixes=['LEDnetWF','IOTWF','IOTB']; dash.services=[0xffff];
+feet.prefixes=['ELK','MELK','BLEDOM','LEDBLE','LED-']; feet.services=[0xfff0,0xffe0];
+$('dConn').onclick = () => dash.ok||dash.wanted ? dash.disconnect() : dash.connect();
+$('fConn').onclick = () => feet.ok||feet.wanted ? feet.disconnect() : feet.connect();
 
 if(!navigator.bluetooth) $('noBt').style.display='block';
 drawWheel(); render(); window.addEventListener('resize',render);
-log('Gotowe. Połącz deskę i nogi.');
+log('Wersja 2. Połącz deskę i nogi.');
+if(navigator.bluetooth && navigator.bluetooth.getAvailability) navigator.bluetooth.getAvailability().then(v=>log('Bluetooth dostępny:',v?'tak':'NIE'),e=>log('Bluetooth:',errText(e)));
+// Kopia strony na garaż bez zasięgu, o ile przeglądarka na to pozwala.
+if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').then(()=>log('Tryb bez internetu: zapisany'),e=>log('Tryb bez internetu:',errText(e)));
+else log('Tryb bez internetu: ta przeglądarka go nie obsługuje');
 })();
 </script>
 </body>

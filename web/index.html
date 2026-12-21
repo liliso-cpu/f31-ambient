@@ -334,40 +334,65 @@ class Dev {
     log(this.label,'połączenie przerwane');
     if(this.wanted) this.back([1,2,4,8,15]); else this.idle();
   }
-  // Powrót do już wybranego urządzenia, bez okna wyboru. Zawsze działa najwyżej jedna pętla.
+  // Powrót do już wybranego urządzenia, bez okna wyboru. Zawsze działa najwyżej jedna pętla
+  // i nie poddaje się: po szybkich próbach czeka na lampki dalej, co 8 s.
   async back(delays){
-    this.delays=delays; this.tries=0; this.wanted=true; this.lost=false;
+    this.delays=delays; this.tries=0; this.wanted=true;
     if(this.looping){ if(this.wake) this.wake(); return; }
     this.looping=true; this.btn.textContent=this.pick?'Połącz':'Przerwij';
     const gen=this.gen; // zmiana numeru oznacza, że ktoś sięgnął po listę i ta pętla ma zamilknąć
+    let last='';
+    this.status('szukam lampek…','busy');
+    if(this.listen) this.scan();
     try{
-      while(this.wanted && this.tries<this.delays.length){
-        this.status('wracam do połączenia…','busy');
-        const s=this.delays[this.tries++];
+      while(this.wanted){
+        const quick=this.tries<this.delays.length;
+        if(!quick){ this.pick=true; this.btn.textContent='Połącz'; this.status('czekam na lampki – albo dotknij Połącz i wybierz z listy','busy'); }
+        const s=quick?this.delays[this.tries]:8; this.tries++;
         await new Promise(r=>{ this.wake=r; setTimeout(r,s*1000); }); this.wake=null;
         if(gen!==this.gen) return;
         if(!this.wanted) break;
-        try{ await this.open(); if(gen!==this.gen) return; if(this.ok){ this.pick=false; log(this.label,'połączono ponownie'); return; } }
-        catch(e){ if(gen!==this.gen) return; this.ch=null; this.listen=true; log(this.label,'powrót:',errText(e)); }
+        if(document.visibilityState!=='visible') continue; // w tle nie ma sensu próbować
+        try{ await this.open(); if(gen!==this.gen) return; if(this.ok){ this.pick=false; log(this.label,'połączono samo, próba',this.tries); return; } }
+        catch(e){
+          if(gen!==this.gen) return;
+          this.ch=null; this.listen=true; this.scan();
+          const t=errText(e); if(t!==last){ log(this.label,'powrót:',t,'(próbuję dalej)'); last=t; }
+        }
       }
-      if(!this.wanted){ this.idle(); return; }
-      this.wanted=false; this.lost=true; this.idle();
-      try{ this.dev.gatt.disconnect(); }catch(_){}
-      this.status(this.pick?'dotknij Połącz i wybierz z listy':'nie odpowiada – dotknij Połącz','');
-    }finally{ this.looping=false; }
+      this.idle();
+    }finally{ if(gen===this.gen){ this.looping=false; this.unscan(); } }
   }
+  // Nasłuch trwa także podczas łączenia: przeglądarka łączy zapamiętane urządzenie dopiero, gdy je „usłyszy”.
+  scan(){
+    if(this.scanning) return;
+    const bt=navigator.bluetooth, dev=this.dev, own=!!dev.watchAdvertisements, src=own?dev:bt;
+    if(!own && !bt.watchAdvertisements){ if(!this.noScan){ this.noScan=true; log(this.label,'nasłuch: brak w tej przeglądarce'); } return; }
+    const stop=this.scanning=new AbortController();
+    let heard=false;
+    src.addEventListener('advertisementreceived',ev=>{
+      if(heard || (ev.device && ev.device.id!==dev.id)) return;
+      heard=true; log(this.label,'słyszę lampki'); if(this.looping && this.wake) this.wake();
+    },{signal:stop.signal});
+    let run; try{ run=src.watchAdvertisements(own?{signal:stop.signal}:{acceptAllAdvertisements:true,signal:stop.signal}); }catch(e){ run=Promise.reject(e); }
+    Promise.resolve(run).then(()=>log(this.label,'nasłuch włączony'),e=>{
+      if(this.scanning!==stop) return;
+      this.scanning=null; if(!this.noScan){ this.noScan=true; log(this.label,'nasłuch:',errText(e)); }
+    });
+  }
+  unscan(){ if(this.scanning){ const x=this.scanning; this.scanning=null; x.abort(); } }
   // iPhone usypia stronę w tle i zrywa Bluetooth, więc po powrocie łączymy od razu.
   resume(){
-    if(!this.dev || !(this.wanted||this.lost) || this.ok) return;
-    if(this.pick || (this.looping && this.tries<2)) return; // czekamy na wybór z listy albo właśnie próbujemy
+    if(!this.dev || !this.wanted || this.choosing || this.ok) return;
+    if(this.looping && this.tries<2) return; // właśnie próbujemy
     if(this.ch){ this.ch=null; this.pending.clear(); }
-    else if(this.wanted && !this.looping) return; // pierwsze łączenie jeszcze trwa
+    else if(!this.looping) return; // pierwsze łączenie jeszcze trwa
     log(this.label,'powrót do aplikacji, łączę ponownie');
-    this.back([0,1,2,4,8]);
+    this.back([0,1,2,2,3,4]);
   }
   tap(){
     if(this.looping && this.pick && !this.ok){ // automat próbuje, ale człowiek woli listę
-      this.gen=(this.gen||0)+1; this.wanted=false; if(this.wake) this.wake(); this.connect(); return;
+      this.gen=(this.gen||0)+1; this.wanted=this.looping=false; this.unscan(); if(this.wake) this.wake(); this.connect(); return;
     }
     if(this.ok||this.wanted) this.disconnect(); else this.connect();
   }
@@ -378,12 +403,6 @@ class Dev {
   idle(){ this.status('rozłączony',''); this.btn.textContent='Połącz'; }
   async open(){
     this.step='łączenie';
-    if(this.listen && this.dev.watchAdvertisements){ // część przeglądarek łączy dopiero z urządzeniem, które „usłyszy”
-      const stop=new AbortController();
-      try{ await limit(new Promise((ok,no)=>{ this.dev.addEventListener('advertisementreceived',ok,{once:true}); Promise.resolve(this.dev.watchAdvertisements({signal:stop.signal})).catch(no); }),4000,'nasłuch'); log(this.label,'słyszę urządzenie'); }
-      catch(e){ log(this.label,'nasłuch:',errText(e)); }
-      finally{ stop.abort(); }
-    }
     const srv = await limit(this.dev.gatt.connect(),15000,'łączenie');
     this.step='usługi';
     try{ await limit(this.setup(srv),15000,'usługi'); }
@@ -424,7 +443,7 @@ class Dev {
     }finally{ this.choosing=false; }
     log(this.label,'wybrano:',dev.name||'bez nazwy');
     try{
-      this.use(dev); this.lost=this.listen=false;
+      this.use(dev); this.listen=false;
       this.wanted=true;
       this.status('łączę z '+(dev.name||'urządzeniem')+'…','busy');
       await this.open();
@@ -438,7 +457,7 @@ class Dev {
       this.status('nie połączono – szczegóły w dzienniku','');
     }
   }
-  disconnect(){ this.wanted=this.lost=false; if(this.wake) this.wake(); this.ch=null; this.pending.clear(); this.idle(); try{ this.dev && this.dev.gatt.disconnect(); }catch(e){} }
+  disconnect(){ this.wanted=false; if(this.wake) this.wake(); this.ch=null; this.pending.clear(); this.idle(); try{ this.dev && this.dev.gatt.disconnect(); }catch(e){} }
 }
 
 /* ---------- Lotus Lantern / ELK-BLEDOM (nogi) ---------- */
@@ -664,14 +683,14 @@ $('fConn').onclick = () => feet.tap();
 
 if(!navigator.bluetooth) $('noBt').style.display='block';
 drawWheel(); render(); window.addEventListener('resize',render);
-log('Wersja 7. Połącz deskę i nogi.');
+log('Wersja 8. Połącz deskę i nogi.');
 const resumeAll = () => { if(document.visibilityState==='visible'){ dash.resume(); feet.resume(); } };
 document.addEventListener('visibilitychange',resumeAll); window.addEventListener('pageshow',resumeAll); window.addEventListener('focus',resumeAll);
 // Jeśli przeglądarka pamięta wybrane urządzenia, łączymy bez pytania.
 if(navigator.bluetooth && navigator.bluetooth.getDevices) navigator.bluetooth.getDevices().then(list=>{
   log('Zapamiętane urządzenia:',list.length);
   for(const d of [dash,feet]){ let id; try{ id=localStorage.getItem('f31dev'+d.label); }catch(_){}
-    const dev=id && list.find(x=>x.id===id); if(dev && !d.dev && !d.choosing){ d.use(dev); d.pick=d.listen=true; d.back([0,1]); } }
+    const dev=id && list.find(x=>x.id===id); if(dev && !d.dev && !d.choosing){ d.use(dev); d.pick=d.listen=true; d.back([0,1,2,2,3,4]); } }
 },e=>log('Zapamiętane urządzenia:',errText(e)));
 else log('Zapamiętane urządzenia: przeglądarka tego nie obsługuje');
 if(navigator.bluetooth && navigator.bluetooth.getAvailability) navigator.bluetooth.getAvailability().then(v=>log('Bluetooth dostępny:',v?'tak':'NIE'),e=>log('Bluetooth:',errText(e)));

@@ -26,4 +26,6 @@ Sterownik odpowiada swoim stanem także na zwykłe komendy, dlatego odpowiedź n
 
 Usługa `FFF0`, zapis `FFF3`. Włącz `7E 04 04 F0 00 01 FF 00 EF`, zgaś `7E 04 04 00 00 00 FF 00 EF`, kolor `7E 07 05 03 R G B 10 EF`. Jasność to skalowanie RGB. Stan nie jest potwierdzany.
 
+Wariant `BLEDDM`: kolor `7E 00 05 03 R G B 00 EF` i około 300 ms przerwy między komendami, bo zbyt szybkie gubi.
+
 Klony `MELK…` wymagają po połączeniu `7E 07 83` i `7E 04 04`, a `LEDBLE`/`LED-` używają `FFE0`/`FFE1`. Aplikacja jeszcze ich nie obsługuje.

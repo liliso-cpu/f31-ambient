@@ -321,7 +321,7 @@ class Dev {
     if(this.busy) return; this.busy=true;
     while(this.pending.size){
       const [k,list] = this.pending.entries().next().value; this.pending.delete(k);
-      for(const b of list){ await this.write(this.wrap? this.wrap(b): b); await new Promise(r=>setTimeout(r,45)); }
+      for(const b of list){ await this.write(this.wrap? this.wrap(b): b); await new Promise(r=>setTimeout(r,this.gap||45)); }
     }
     this.busy=false;
   }
@@ -397,10 +397,12 @@ feet.setup = async srv => {
     try{ feet.ch = await (await srv.getPrimaryService(uuid(svc))).getCharacteristic(uuid(chr)); break; }catch(e){ last=e; }
   }
   if(!feet.ch) throw last;
+  // BLEDDM gubi komendę wysłaną zbyt szybko po poprzedniej
+  feet.ddm=/BLEDDM/i.test(feet.dev.name||''); feet.gap=feet.ddm?300:45;
   feet.info='Lotus';
 };
 feet.power = on => feet.send('pow', [on ? [0x7e,0x04,0x04,0xf0,0x00,0x01,0xff,0x00,0xef] : [0x7e,0x04,0x04,0x00,0x00,0x00,0xff,0x00,0xef]]);
-feet.color = (r,g,b) => feet.send('col', [[0x7e,0x07,0x05,0x03,r,g,b,0x10,0xef]]);
+feet.color = (r,g,b) => feet.send('col', [feet.ddm ? [0x7e,0x00,0x05,0x03,r,g,b,0x00,0xef] : [0x7e,0x07,0x05,0x03,r,g,b,0x10,0xef]]);
 
 /* ---------- Zengge LEDnetWF (deska) ---------- */
 const dash = new Dev('DESKA','dDot','dSub','dConn');
@@ -577,13 +579,13 @@ function render(){
 }
 
 dash.prefixes=['LEDnetWF','IOTWF','IOTB']; dash.services=[0xffff];
-feet.prefixes=['ELK','MELK','BLEDOM','LEDBLE','LED-']; feet.services=[0xfff0,0xffe0];
+feet.prefixes=['ELK','MELK','BLED','LEDBLE','LED-']; feet.services=[0xfff0,0xffe0];
 $('dConn').onclick = () => dash.ok||dash.wanted ? dash.disconnect() : dash.connect();
 $('fConn').onclick = () => feet.ok||feet.wanted ? feet.disconnect() : feet.connect();
 
 if(!navigator.bluetooth) $('noBt').style.display='block';
 drawWheel(); render(); window.addEventListener('resize',render);
-log('Wersja 2. Połącz deskę i nogi.');
+log('Wersja 3. Połącz deskę i nogi.');
 if(navigator.bluetooth && navigator.bluetooth.getAvailability) navigator.bluetooth.getAvailability().then(v=>log('Bluetooth dostępny:',v?'tak':'NIE'),e=>log('Bluetooth:',errText(e)));
 // Kopia strony na garaż bez zasięgu, o ile przeglądarka na to pozwala.
 if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').then(()=>log('Tryb bez internetu: zapisany'),e=>log('Tryb bez internetu:',errText(e)));

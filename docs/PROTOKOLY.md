@@ -18,6 +18,8 @@ Zapytanie o stan `81 8A 8B 96` (dla `IOTB…`: `EA 81 8A 8B`) zwraca numer produ
 
 `HS = (hue << 7) | saturation`, `cks` = suma bajtów & FF. Starsze firmware gasi tylko `71 24 0F A4`, nowsze `3B 24 … 91`, więc wysyłamy obie formy.
 
+Sprawdzone w aucie: `IOTBT`, produkt `0xAD`, wersja 10. Włączanie, kolor i gaszenie działają w tej ramce. Siódmy bajt odpowiedzi `EA 81` to zasilanie: `23` świeci, `24` zgaszone.
+
 Część urządzeń `IOTB…` używa innych komend (`E1 03`, `E2 0B`, `E0 01 00 C1`), których aplikacja jeszcze nie obsługuje.
 
 Sterownik odpowiada swoim stanem także na zwykłe komendy, dlatego odpowiedź nie może wywoływać ponownego wysłania stanu.

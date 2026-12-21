@@ -357,6 +357,7 @@ class Dev {
   // iPhone usypia stronę w tle i zrywa Bluetooth, więc po powrocie łączymy od razu.
   resume(){
     if(!this.dev || !(this.wanted||this.lost) || this.ok) return;
+    if(this.looping && this.tries<2) return; // właśnie próbujemy
     if(this.ch){ this.ch=null; this.pending.clear(); }
     else if(this.wanted && !this.looping) return; // pierwsze łączenie jeszcze trwa
     log(this.label,'powrót do aplikacji, łączę ponownie');
@@ -491,8 +492,8 @@ function zNotify(d){
     try{ const j = JSON.parse(new TextDecoder().decode(p)); if(j.payload) p = Uint8Array.from(j.payload.match(/../g).map(x=>parseInt(x,16))); }catch(e){}
   }
   if(p[0]===0x81 && p.length>=11){ zProduct=p[1]; zVer=p[10]; }
-  else if(p[0]===0xea && p[1]===0x81 && p.length>=6){ zProduct=(p[3]<<8)|p[4]; zVer=p[5]; }
-  if(zProduct!=null){ dash.info = 'Zengge · produkt 0x'+zProduct.toString(16)+' · v'+zVer+' · tryb '+zFamily(); if(dash.ok) dash.status((dash.dev.name||'')+' · '+dash.info,'on'); log('DESKA produkt 0x'+zProduct.toString(16),'wersja',zVer,'→ rodzina',zFamily()); if(before!==zProduct+'/'+zVer) applyAll(true); }
+  else if(p[0]===0xea && p[1]===0x81 && p.length>=6){ zProduct=(p[3]<<8)|p[4]; zVer=p[5]; dash.lit = p[6]===0x23 ? true : p[6]===0x24 ? false : null; }
+  if(zProduct!=null){ dash.info = 'Zengge · produkt 0x'+zProduct.toString(16)+' · v'+zVer+' · tryb '+zFamily(); if(dash.ok) dash.status((dash.dev.name||'')+' · '+dash.info,'on'); if(before!==zProduct+'/'+zVer){ log('DESKA produkt 0x'+zProduct.toString(16),'wersja',zVer,'→ rodzina',zFamily()); applyAll(true); } }
 }
 dash.power = on => {
   const f = zFamily();
@@ -572,7 +573,7 @@ wheel.addEventListener('pointermove',e=>{ if(dragging) pick(e); });
 wheel.addEventListener('pointerup',()=>dragging=false);
 wheel.addEventListener('pointercancel',()=>dragging=false);
 
-const PRESETS = ['#ff0000','#ff5a00','#ffb000','#ffffff','#00ff40','#00e5ff','#0050ff','#7a00ff','#ff00c8','#ff2a55'];
+const PRESETS = ['#ff0000','#ff5a00','#ffb000','#ffffff','#44ff00','#00e5ff','#0050ff','#7a00ff','#ff00c8','#ff0030'];
 const swEl = $('sw');
 PRESETS.forEach(c=>{ const d=document.createElement('div'); d.className='sw'; d.style.background=c; d.onclick=()=>{ const n=parseInt(c.slice(1),16); const [h,s]=rgbToHsv(n>>16,(n>>8)&255,n&255); setColor(h,s); }; swEl.appendChild(d); });
 
@@ -590,13 +591,14 @@ const NAMES = {dash:'Deska', feet:'Nogi'};
 let offRun = 0;
 async function allOff(){
   const run = ++offRun;
-  st.dash.on=st.feet.on=false; applyAll(true);
+  dash.lit=null; st.dash.on=st.feet.on=false; applyAll(true);
   $('msg').textContent='Gaszę…';
   // Zapisy idą bez potwierdzenia, więc gaszenie powtarzamy.
   for(let i=0;i<2;i++){ await wait(350); if(run!==offRun || st.dash.on || st.feet.on) return; applyAll(true); }
   await wait(350); if(run!==offRun || st.dash.on || st.feet.on) return;
   const missing = ['dash','feet'].filter(z=>!(z==='dash'?dash:feet).ok).map(z=>NAMES[z]);
-  $('msg').textContent = missing.length ? missing.join(' i ')+': brak połączenia. Połącz, a zgaśnie od razu.' : 'Wysłano gaszenie do obu stref.';
+  const sure = dash.ok && dash.lit===false ? 'Deska potwierdziła zgaszenie. ' : '';
+  $('msg').textContent = sure + (missing.length ? missing.join(' i ')+': brak połączenia. Połącz, a zgaśnie od razu.' : sure ? 'Do nóg wysłano gaszenie.' : 'Wysłano gaszenie do obu stref.');
 }
 $('master').onclick=()=>{ if(st.dash.on||st.feet.on) allOff(); else { st.dash.on=st.feet.on=true; applyAll(true); } };
 document.querySelectorAll('.viz .zone').forEach(g=>g.onclick=()=>{ edit=g.dataset.zone; st.sync=false; render(); save(); });
@@ -648,7 +650,7 @@ $('fConn').onclick = () => feet.ok||feet.wanted ? feet.disconnect() : feet.conne
 
 if(!navigator.bluetooth) $('noBt').style.display='block';
 drawWheel(); render(); window.addEventListener('resize',render);
-log('Wersja 5. Połącz deskę i nogi.');
+log('Wersja 6. Połącz deskę i nogi.');
 const resumeAll = () => { if(document.visibilityState==='visible'){ dash.resume(); feet.resume(); } };
 document.addEventListener('visibilitychange',resumeAll); window.addEventListener('pageshow',resumeAll); window.addEventListener('focus',resumeAll);
 // Jeśli przeglądarka pamięta wybrane urządzenia, łączymy bez pytania.

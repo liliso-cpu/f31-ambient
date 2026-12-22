@@ -31,3 +31,10 @@ Usługa `FFF0`, zapis `FFF3`. Włącz `7E 04 04 F0 00 01 FF 00 EF`, zgaś `7E 04
 Wariant `BLEDDM`: kolor `7E 00 05 03 R G B 00 EF` i około 300 ms przerwy między komendami, bo zbyt szybkie gubi.
 
 Klony `MELK…` wymagają po połączeniu `7E 07 83` i `7E 04 04`, a `LEDBLE`/`LED-` używają `FFE0`/`FFE1`. Aplikacja jeszcze ich nie obsługuje.
+
+## Sceny i muzyka (z opisów protokołu, w aucie jeszcze niesprawdzone)
+
+- Deska, scena: `E1 01 00 JASNOŚĆ WZÓR ODMIANA KIERUNEK 64 TEMPO 00 A1 00 00 00 N`, potem N razy `A1 HS HS V`. CMDID `0B`.
+- Deska, własny mikrofon: `E1 05 01 JASNOŚĆ TRYB 00 00 CZUŁOŚĆ 00×17 A1 00 00 00 N`, potem paleta. CMDID `0A`.
+- Nogi, własny mikrofon: `7E 04 07 01|00 FF FF FF 00 EF`, efekt `7E 05 03 80..87 04 FF FF 00 EF`, czułość `7E 04 06 V FF FF FF 00 EF`.
+- Nogi w scenie dostają zwykłe kolory z telefonu, bo ich wbudowane programy mają stałe kolory.

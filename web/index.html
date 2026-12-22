@@ -65,6 +65,16 @@
   input[type=range]::-moz-range-track{height:16px;border-radius:8px;background:linear-gradient(90deg,#10141d,var(--cur,#fff))}
   input[type=range]::-moz-range-thumb{width:30px;height:30px;border-radius:50%;background:#fff;border:0}
 
+  /* sceny i muzyka */
+  h2{margin:22px 0 10px;font-size:15px;font-weight:600;color:var(--muted)}
+  .scenes{display:grid;grid-template-columns:repeat(4,1fr);gap:8px} .music{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .sc{display:flex;flex-direction:column;justify-content:center;gap:8px;min-height:60px;padding:8px;border:0;border-radius:14px;background:var(--panel);font-size:13px;text-align:center}
+  .sc i{height:14px;border-radius:7px} .music .sc{font-size:15px;min-height:52px}
+  .sc.active{outline:3px solid var(--cream);outline-offset:1px}
+  .playing .lit{transition:background-color .35s linear,opacity .25s}
+  #tempoRow[hidden]{display:none} #tempoRow{grid-template-columns:52px 1fr;font-size:15px}
+  #playMsg{margin:10px 0 0;font-size:14px;color:var(--muted)} #playMsg:empty{display:none}
+
   .bar{position:fixed;left:0;right:0;bottom:0;padding:10px 16px calc(12px + env(safe-area-inset-bottom));background:var(--bg);z-index:5}
   .bar>*{max-width:488px;margin:0 auto}
   #msg{margin-bottom:8px;text-align:center;font-size:15px} #msg:empty{display:none}
@@ -131,6 +141,12 @@
     <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4.500"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.400 1.400M17.600 17.600L19 19M19 5l-1.400 1.400M6.400 17.600L5 19"/></svg>
     <input type="range" id="bright" min="1" max="100" value="100" aria-label="Jasność"><span id="bVal">100%</span>
   </div>
+  <h2>Sceny</h2>
+  <div class="scenes" id="scenes"></div>
+  <div class="slider" id="tempoRow" hidden><span>Tempo</span><input type="range" id="tempo" min="1" max="100" aria-label="Tempo sceny"></div>
+  <h2>W rytm muzyki</h2>
+  <div class="music"><button class="sc" data-m="mic">Mikrofon lampek</button><button class="sc" data-m="phone">Mikrofon telefonu</button></div>
+  <p id="playMsg" role="status"></p>
   </main>
 
   <details>
@@ -155,6 +171,8 @@
         </select></div>
       <div class="setrow"><span>Zengge – cmdId</span>
         <select id="zCmd"><option value="11">0x0B (domyślnie)</option><option value="10">0x0A</option></select></div>
+      <div class="setrow"><span>Deska – sceny</span>
+        <select id="zFx"><option value="a">Sposób 1 (domyślnie)</option><option value="b">Sposób 2</option><option value="soft">Same kolory</option></select></div>
       <div class="setrow"><span>Szukaj wszystkich urządzeń BT</span>
         <label class="switch"><input type="checkbox" id="scanAll"><span></span></label></div>
       <div class="small muted">Jeśli deska się łączy, ale nie zmienia koloru, przełącz „rodzaj komend”, a potem „cmdId”. Jeśli nie widać sterownika na liście, włącz „Szukaj wszystkich”.</div>
@@ -170,7 +188,7 @@
 'use strict';
 const $ = id => document.getElementById(id);
 const logEl = $('log');
-function log(...a){ const s=a.join(' '); console.log(s); logEl.textContent += new Date().toLocaleTimeString()+'  '+s+'\n'; logEl.scrollTop = logEl.scrollHeight; }
+function log(...a){ const s=a.join(' '); console.log(s); logEl.textContent += new Date().toLocaleTimeString()+'  '+s+'\n'; if(logEl.textContent.length>40000) logEl.textContent=logEl.textContent.slice(-30000); logEl.scrollTop = logEl.scrollHeight; }
 const hex = u8 => Array.from(u8).map(b=>b.toString(16).padStart(2,'0')).join(' ');
 const sum8 = arr => arr.reduce((a,b)=>a+b,0) & 0xff;
 
@@ -187,8 +205,9 @@ function rgbToHsv(r,g,b){ r/=255;g/=255;b/=255; const mx=Math.max(r,g,b),mn=Math
 const css = ([r,g,b]) => `rgb(${r},${g},${b})`;
 
 /* ---------- state ---------- */
-const DEF = {sync:true, dash:{h:220,s:1,b:100,on:true}, feet:{h:220,s:1,b:100,on:true}, zMode:'auto', zCmd:'11', fCol:''};
+const DEF = {sync:true, dash:{h:220,s:1,b:100,on:true}, feet:{h:220,s:1,b:100,on:true}, zMode:'auto', zCmd:'11', fCol:'', zFx:'a', play:null, tempo:50};
 let st; try{ st = Object.assign({}, DEF, JSON.parse(localStorage.getItem('f31led')||'{}')); }catch(e){ st = structuredClone(DEF); }
+if(st.play==='phone') st.play=null; // mikrofon wymaga dotknięcia
 const save = () => { try{ localStorage.setItem('f31led', JSON.stringify(st)); }catch(e){} };
 let edit = st.edit==='feet' ? 'feet' : 'dash'; // which zone the picker edits when not synced
 
@@ -220,7 +239,7 @@ class Dev {
     try{
       if(this.ch.writeValueWithoutResponse && this.ch.properties.writeWithoutResponse) await this.ch.writeValueWithoutResponse(data);
       else await this.ch.writeValue(data);
-      log(this.label,'→',hex(data));
+      if(!this.quiet) log(this.label,'→',hex(data));
     }catch(e){ log(this.label,'błąd zapisu:',errText(e)); }
   }
   // queue keyed commands; only latest per key is sent, ~60ms spacing
@@ -228,7 +247,7 @@ class Dev {
   async pump(){
     if(this.busy) return; this.busy=true;
     while(this.pending.size){
-      const [k,list] = this.pending.entries().next().value; this.pending.delete(k);
+      const [k,list] = this.pending.entries().next().value; this.pending.delete(k); this.quiet=!!list.quiet;
       for(const b of list){ await this.write(this.wrap? this.wrap(b): b); await new Promise(r=>setTimeout(r,this.gap||45)); }
     }
     this.busy=false;
@@ -399,7 +418,7 @@ function zWrap(payload, cmdId){
   p.set([0x00, (zSeq++)&0xff, 0x80, 0x00, (n>>8)&0xff, n&0xff, (n+1)&0xff, cmdId ?? +st.zCmd], 0);
   p.set(payload, 8); return p;
 }
-dash.wrap = b => zWrap(b);
+dash.wrap = b => zWrap(b, b.cmd);
 function zFamily(){
   if(st.zMode!=='auto') return st.zMode;
   if(dash.dev && /^IOTB/i.test(dash.dev.name||'')) return 'e0';
@@ -423,7 +442,7 @@ dash.setup = async srv => {
   await dash.write(zWrap(q, 0x0a));
 };
 function zNotify(d){
-  log('DESKA ←', hex(d));
+  if(!dash.quiet) log('DESKA ←', hex(d));
   if(d.length<9) return;
   let p = d.slice(8); const before = zProduct+'/'+zVer;
   if(p[0]===0x7b){ // JSON wrapped
@@ -462,17 +481,103 @@ dash.color = (h,s,bPct) => {
   dash.send('col',[c]);
 };
 
+/* ---------- sceny i muzyka ---------- */
+// Deska gra wzorek sama (E1 01), nogi dostają z telefonu kolory z tej samej palety.
+// m, o: rodzaj wzorku i jego odmiana, v: tempo, jump: nogi przeskakują zamiast płynąć.
+const SCENES = {
+  m:      {n:'M Power',  p:[[205,1],[228,1],[0,1]], m:3, o:0, v:60},
+  princess:{n:'Princess',p:[[340,1],[318,.75],[290,1]], m:8, o:0, v:40},
+  sunset: {n:'Zachód',   p:[[38,1],[15,1],[335,1],[285,1]], m:6, o:0, v:50},
+  aurora: {n:'Zorza',    p:[[143,1],[170,1],[191,1],[265,1]], m:3, o:0, v:40},
+  ocean:  {n:'Ocean',    p:[[181,1],[206,1],[230,1]], m:1, o:0, v:50},
+  fire:   {n:'Ogień',    p:[[45,1],[22,1],[0,1]], m:0x13, o:0, v:75},
+  stars:  {n:'Gwiazdy',  p:[[228,1],[215,.35],[255,1]], m:0x0d, o:2, v:45},
+  party:  {n:'Impreza',  p:[[0,1],[55,1],[130,1],[190,1],[265,1],[310,1]], m:3, o:0, v:85, jump:true},
+};
+const RAINBOW = [[0,1],[60,1],[120,1],[180,1],[240,1],[300,1]];
+const cmdOf = (std,alt,bytes) => { bytes.cmd = st.zFx==='b' ? alt : std; return bytes; };
+dash.scene = (sc,b) => dash.send('col',[cmdOf(0x0b,0x0a,[0xe1,0x01,0x00,b,sc.m,sc.o,0x01,0x64,st.tempo,0x00,0xa1,0,0,0,sc.p.length,...sc.p.flatMap(([h,s])=>[0xa1,...hsBytes(h,s),0x64])])]);
+dash.mic = b => dash.send('col',[cmdOf(0x0a,0x0b,[0xe1,0x05,0x01,b,0x08,0,0,80,...Array(17).fill(0),0xa1,0,0,0,RAINBOW.length,...RAINBOW.flatMap(([h,s])=>[0xa1,...hsBytes(h,s),0x64])])]);
+feet.mic = on => feet.send('mic', on ? [[0x7e,0x04,0x07,0x01,0xff,0xff,0xff,0x00,0xef],[0x7e,0x05,0x03,0x80,0x04,0xff,0xff,0x00,0xef],[0x7e,0x04,0x06,70,0xff,0xff,0xff,0x00,0xef]]
+  : [[0x7e,0x04,0x07,0x00,0xff,0xff,0xff,0x00,0xef]]);
+const quiet = (d,f) => { f(); const l=d.pending.get('col'); if(l) l.quiet=true; };
+function sceneRgb(sc,at){ // kolor palety w chwili „at” (liczba kroków)
+  const n=sc.p.length, i=Math.floor(at), k=sc.jump?0:at-i, [a,b]=[sc.p[i%n],sc.p[(i+1)%n]].map(([h,s])=>hsvToRgb(h,s,1));
+  return a.map((x,j)=>Math.round(x+(b[j]-x)*k));
+}
+let phase=0, lastTick=0;
+const paintZone = (z,rgb) => document.documentElement.style.setProperty('--'+z, css(rgb));
+setInterval(()=>{
+  const now=performance.now(), dt=Math.min(1,(now-lastTick)/1000), sc=SCENES[st.play]; lastTick=now;
+  if(!sc || document.visibilityState!=='visible') return;
+  phase += dt/(6-.053*st.tempo);
+  const c=sceneRgb(sc,phase); paintZone('feet',c); paintZone('dash',sceneRgb(sc,phase+1));
+  if(st.feet.on && feet.ok && !feet.pending.size) quiet(feet,()=>feet.color(...c.map(x=>Math.round(x*st.feet.b/100))));
+  if(st.zFx==='soft' && st.dash.on && dash.ok && !dash.pending.size){ const [h,s]=rgbToHsv(...sceneRgb(sc,phase+1)); quiet(dash,()=>dash.color(h,s,st.dash.b)); }
+},350);
+
+// Mikrofon telefonu: uderzenie basu zmienia kolor obu stref, potem deska przygasa.
+let mic=null;
+function micStop(){ if(mic){ const m=mic; mic=null; clearInterval(m.timer); m.stream.getTracks().forEach(t=>t.stop()); m.ac.close().catch(()=>{}); } }
+async function micStart(){
+  const AC=window.AudioContext||window.webkitAudioContext, ac=new AC(); // przed „await”, bo iPhone wymaga dotknięcia
+  let stream;
+  try{
+    if(!navigator.mediaDevices) throw new Error('brak mikrofonu w tej przeglądarce');
+    stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
+    await ac.resume();
+  }catch(e){ if(stream) stream.getTracks().forEach(t=>t.stop()); ac.close().catch(()=>{}); throw e; }
+  const an=ac.createAnalyser(); an.fftSize=2048; an.smoothingTimeConstant=.3; ac.createMediaStreamSource(stream).connect(an);
+  const f=new Uint8Array(an.frequencyBinCount), lo=Math.max(1,Math.round(40/(ac.sampleRate/2048))), hi=Math.round(180/(ac.sampleRate/2048));
+  let avg=0, i=0, level=0, last=0, beats=0;
+  const m=mic={ac,stream};
+  m.timer=setInterval(()=>{
+    if(document.visibilityState!=='visible') return;
+    an.getByteFrequencyData(f); let e=0; for(let k=lo;k<=hi;k++) e+=f[k]; e/=hi-lo+1;
+    const now=performance.now(), beat=e>50 && e>avg*1.12 && now-last>330; avg+=(e-avg)*.08;
+    if(beat){ last=now; i++; level=1; if(++beats===1) log('MUZYKA słyszę bas'); } else level=Math.max(0,level-.09);
+    const [h,s]=RAINBOW[i%6], b=.35+.65*level, rgb=hsvToRgb(h,s,1);
+    if(st.dash.on){ if(dash.ok && !dash.pending.size && (beat||level>0)) quiet(dash,()=>dash.color(h,s,Math.max(1,Math.round(st.dash.b*b)))); paintZone('dash',rgb); }
+    if(st.feet.on && beat){ if(feet.ok) quiet(feet,()=>feet.color(...hsvToRgb(h,s,st.feet.b/100))); paintZone('feet',rgb); }
+  },70);
+  log('MUZYKA mikrofon telefonu działa');
+}
+const playMsg = t => { $('playMsg').textContent=t; };
+let playRun=0, lock=null;
+function setPlay(id){ // nazwa sceny, 'mic', 'phone' albo null
+  playRun++; if(st.play==='mic' && id!=='mic') feet.mic(false);
+  micStop(); st.play=id; playMsg('');
+  if(id) log('GRA', SCENES[id]?'scena '+SCENES[id].n:id==='mic'?'mikrofon lampek':'mikrofon telefonu');
+  if(!id && lock){ lock.release().catch(()=>{}); lock=null; }
+}
+function keepAwake(){ if(st.play && !lock && navigator.wakeLock) navigator.wakeLock.request('screen').then(l=>{ if(!st.play){ l.release(); return; } lock=l; l.addEventListener('release',()=>{ if(lock===l) lock=null; }); },()=>{}); }
+async function play(id){
+  if(st.play===id) id=null;
+  setPlay(id); const run=playRun;
+  if(!id){ applyAll(true); return; }
+  if(SCENES[id]) st.tempo=SCENES[id].v;
+  st.dash.on=st.feet.on=true; applyAll(true); keepAwake();
+  if(id==='mic') playMsg('Włącz muzykę głośniej. Lampki słuchają same, jeśli mają mikrofon.');
+  if(id!=='phone') return;
+  playMsg('Zezwól na mikrofon…');
+  try{ await micStart(); if(run!==playRun) micStop(); else playMsg('Telefon słucha muzyki. Nie wychodź z aplikacji.'); }
+  catch(e){ log('MUZYKA mikrofon telefonu:',errText(e)); if(run===playRun){ setPlay(null); applyAll(true); playMsg('Nie ma dostępu do mikrofonu telefonu. Szczegóły w dzienniku.'); } }
+}
+
 /* ---------- apply ---------- */
 let lastSent = {dash:null, feet:null};
 function applyZone(z, force){
-  const S = st[z], key = JSON.stringify(S);
+  const S = st[z], key = JSON.stringify(S.on && st.play ? {...S, play:st.play, tempo:st.tempo} : S);
   if(!force && lastSent[z]===key) return;
   const prev = lastSent[z] ? JSON.parse(lastSent[z]) : null; lastSent[z]=key;
   const d = z==='dash'?dash:feet;
   if(!d.ok) return;
   if(!S.on) d.pending.delete('col');
   if(force || !prev || prev.on!==S.on) d.power(S.on);
-  if(S.on){
+  const sc = SCENES[st.play];
+  if(S.on && sc){ if(z==='dash' && st.zFx!=='soft') dash.scene(sc,S.b); } // resztę robi zegar sceny
+  else if(S.on && st.play==='mic'){ if(z==='dash') dash.mic(S.b); else if(force || !prev || prev.play!=='mic' || !prev.on) feet.mic(true); }
+  else if(S.on && !(st.play==='phone' && mic)){
     if(z==='dash') dash.color(S.h,S.s,S.b);
     else { const [r,g,b]=hsvToRgb(S.h,S.s,S.b/100); feet.color(r,g,b); }
   }
@@ -494,7 +599,7 @@ function drawWheel(){
 }
 function targets(){ return st.sync ? ['dash','feet'] : [edit]; }
 function cur(){ return st[st.sync ? 'dash' : edit]; }
-function setColor(h,s){ for(const z of targets()){ st[z].h=h; st[z].s=s; st[z].on=true; } applyAll();
+function setColor(h,s){ if(st.play) setPlay(null); for(const z of targets()){ st[z].h=h; st[z].s=s; st[z].on=true; } applyAll();
   if(!st.sync && !(edit==='dash'?dash:feet).ok && (edit==='dash'?feet:dash).ok)
     $('msg').textContent = edit==='dash' ? 'Zmieniasz kolor deski, a połączone są tylko nogi. Wybierz „Nogi”.' : 'Zmieniasz kolor nóg, a połączona jest tylko deska. Wybierz „Deska”.';
 }
@@ -535,6 +640,7 @@ const NAMES = {dash:'Deska', feet:'Nogi'};
 let offRun = 0;
 async function allOff(){
   const run = ++offRun;
+  if(st.play && !SCENES[st.play]) setPlay(null); // po zapaleniu wraca kolor, nie nasłuch
   dash.lit=null; st.dash.on=st.feet.on=false; applyAll(true);
   $('msg').textContent='Gaszę…';
   // Zapisy idą bez potwierdzenia, więc gaszenie powtarzamy.
@@ -550,6 +656,7 @@ for(const k of ['A','B','C','D','E']){
   const b=document.createElement('button'); b.className='btn'; b.textContent=k; b.style.padding='0'; $('fTest').appendChild(b);
   b.onclick=()=>{
     if(!feet.ok){ $('fTestMsg').textContent='Najpierw połącz nogi.'; return; }
+    if(st.play) setPlay(null);
     log('NOGI test czerwonego:',k);
     if(k==='E'){ // wbudowany program sterownika „czerwony stały”, tylko do porównania
       feet.send('col',[[0x7e,0x05,0x03,0x80,0x03,0xff,0xff,0x00,0xef]]);
@@ -561,6 +668,13 @@ for(const k of ['A','B','C','D','E']){
   };
 }
 paintTest();
+for(const [id,sc] of Object.entries(SCENES)){
+  const b=document.createElement('button'), i=document.createElement('i'); b.className='sc'; b.dataset.m=id;
+  i.style.background='linear-gradient(90deg,'+sc.p.map(([h,s])=>css(hsvToRgb(h,s,1))).join(',')+')'; b.append(i,sc.n); $('scenes').appendChild(b);
+}
+document.querySelectorAll('.sc').forEach(b=>b.onclick=()=>play(b.dataset.m));
+$('tempo').addEventListener('input',e=>{ st.tempo=+e.target.value; applyAll(); });
+$('zFx').value=st.zFx; $('zFx').onchange=e=>{ st.zFx=e.target.value; applyAll(true); };
 $('zMode').value=st.zMode; $('zCmd').value=st.zCmd;
 $('zMode').onchange=e=>{ st.zMode=e.target.value; log('Zengge tryb →',zFamily()); applyAll(true); };
 $('zCmd').onchange=e=>{ st.zCmd=e.target.value; applyAll(true); };
@@ -580,8 +694,11 @@ function render(){
   [...swEl.children].forEach(b=>b.classList.toggle('active', Math.abs(b.hs[0]-c.h)<1 && Math.abs(b.hs[1]-c.s)<.01));
   // visualisation
   for(const z of ['dash','feet']){ const S=st[z], root=document.documentElement.style;
-    root.setProperty('--'+z, css(hsvToRgb(S.h,S.s,1)));
+    if(!st.play || !S.on) root.setProperty('--'+z, css(hsvToRgb(S.h,S.s,1)));
     root.setProperty('--'+z+'-l', S.on ? .25+.0075*S.b : 0); }
+  document.documentElement.classList.toggle('playing', !!st.play);
+  document.querySelectorAll('.sc').forEach(b=>{ const on=b.dataset.m===st.play; b.classList.toggle('active',on); b.setAttribute('aria-pressed',on); });
+  $('tempoRow').hidden=!SCENES[st.play]; $('tempo').value=st.tempo;
   const anyOn = st.dash.on||st.feet.on;
   $('master').textContent = anyOn ? 'Zgaś wszystko' : 'Zapal'; $('master').classList.toggle('dark',!anyOn);
   if(anyOn) $('msg').textContent='';
@@ -594,9 +711,9 @@ $('fConn').onclick = () => feet.tap();
 
 if(!navigator.bluetooth) $('noBt').style.display='block';
 drawWheel(); render(); window.addEventListener('resize',render);
-log('Wersja 15.');
+log('Wersja 16.');
 if(navigator.bluetooth) setTimeout(()=>{ for(const d of [dash,feet]) if(!d.dev && d.needTimer===undefined) d.status('wybierz lampki z listy',''); },1500);
-const resumeAll = () => { if(document.visibilityState==='visible'){ dash.resume(); feet.resume(); } };
+const resumeAll = () => { if(document.visibilityState==='visible'){ dash.resume(); feet.resume(); keepAwake(); } };
 document.addEventListener('visibilitychange',resumeAll); window.addEventListener('pageshow',resumeAll); window.addEventListener('focus',resumeAll);
 // Jeśli przeglądarka pamięta wybrane urządzenia, łączymy bez pytania.
 if(navigator.bluetooth && navigator.bluetooth.getDevices) navigator.bluetooth.getDevices().then(list=>{

@@ -7,244 +7,217 @@
 <title>F31 Ambient</title>
 <style>
   :root{
-    --bg:#07080c; --panel:#11131a; --panel2:#171a23; --line:#232736;
-    --text:#e9ecf3; --muted:#8a90a3; --accent:#3d7bff; --ok:#2fd27a; --warn:#ffb020; --err:#ff4d5e;
+    --bg:#080c16; --panel:#111827; --line:#27324a;
+    --text:#f3ecdf; --muted:#a3abbd; --cream:#f1e9da; --ink:#0a101c; --ok:#2fd27a; --warn:#ffb020;
   }
-  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-  html,body{margin:0;background:var(--bg);color:var(--text);font:15px/1.4 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,sans-serif}
-  body{padding:max(14px,env(safe-area-inset-top)) 14px calc(130px + env(safe-area-inset-bottom))}
+  *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+  html{scroll-padding-bottom:130px}
+  html,body{margin:0;background:var(--bg);color:var(--text);font:16px/1.4 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,sans-serif}
+  body{padding:env(safe-area-inset-top) 0 calc(112px + env(safe-area-inset-bottom));-webkit-user-select:none;user-select:none}
   .wrap{max-width:520px;margin:0 auto}
-  header{display:flex;align-items:center;justify-content:space-between;margin:2px 2px 12px}
-  header h1{font-size:19px;margin:0;letter-spacing:.2px}
-  header h1 span{color:var(--muted);font-weight:500}
-  .master{display:flex;gap:8px}
-  .btn{border:1px solid var(--line);background:var(--panel2);color:var(--text);border-radius:12px;padding:9px 13px;font:600 14px/1 inherit;cursor:pointer}
-  .btn:active{transform:scale(.97)}
-  .btn.primary{background:var(--accent);border-color:var(--accent)}
-  .btn.ghost{background:transparent}
-  .btn.sm{padding:7px 10px;font-size:13px;border-radius:10px}
+  main,details{padding:0 16px}
+  button{font:600 16px/1.1 inherit;font-family:inherit;color:inherit;cursor:pointer;touch-action:manipulation}
+  button:focus-visible,summary:focus-visible,input:focus-visible+span{outline:2px solid var(--cream);outline-offset:2px}
+  .btn{border:1px solid var(--line);background:#1b2436;border-radius:12px;padding:0 14px;min-height:44px}
+  .btn:active,.sw:active{transform:scale(.95)}
+  .btn.primary{background:var(--cream);border-color:var(--cream);color:var(--ink)}
 
-  /* visualisation */
-  .viz{position:relative;border-radius:20px;overflow:hidden;background:radial-gradient(120% 90% at 50% 0%,#141826 0%,#07080c 70%);border:1px solid var(--line)}
+  /* wnętrze */
+  .viz{position:relative;background:#04060a}
   .viz svg{display:block;width:100%;height:auto}
   .c-dash{stop-color:var(--dash)} .c-feet{stop-color:var(--feet)}
-  .s-dash{stroke:var(--dash)} .s-feet{stroke:var(--feet);fill:none}
-  .l-dash{opacity:var(--dash-l)} .l-feet{opacity:var(--feet-l)}
-  .wash{mix-blend-mode:hard-light;pointer-events:none} .zone{cursor:pointer}
-  .bar{position:fixed;left:0;right:0;bottom:0;padding:8px 14px calc(12px + env(safe-area-inset-bottom));background:var(--bg);border-top:1px solid var(--line);z-index:5}
-  .bar>*{max-width:520px;margin:0 auto}
-  #msg{margin-bottom:6px;text-align:center;font-size:14px} #msg:empty{display:none}
-  #master{display:block;width:100%;min-height:60px;border:0;border-radius:16px;background:#f1e9da;color:#0a101c;font:700 19px/1 -apple-system,sans-serif}
-  #master.dark{background:var(--panel2);color:var(--text)}
-  .viz .tag{position:absolute;font:600 11px/1 inherit;letter-spacing:.6px;text-transform:uppercase;color:#c8cddb;background:rgba(0,0,0,.45);padding:5px 8px;border-radius:8px;backdrop-filter:blur(6px)}
-  .viz .tag.dash{top:10px;left:10px}
-  .viz .tag.feet{bottom:10px;left:10px}
+  .s-dash{stroke:var(--dash);fill:none}
+  .l-dash{opacity:var(--dash-l);transition:opacity .25s} .l-feet{opacity:var(--feet-l);transition:opacity .25s}
+  .zone{cursor:pointer}
+  .tag{position:absolute;display:flex;align-items:center;gap:7px;min-height:36px;padding:0 12px;border:0;border-radius:18px;background:rgba(4,7,14,.72);font-size:14px}
+  .tag.dash{right:12px;top:10px} .tag.feet{left:12px;bottom:10px}
+  .dot{width:9px;height:9px;border-radius:50%;background:#6b7385;flex:none}
+  .dot.on{background:var(--ok)} .dot.busy{background:var(--warn)}
 
-  .card{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:14px;margin-top:12px}
-  .row{display:flex;align-items:center;justify-content:space-between;gap:10px}
-  .muted{color:var(--muted)}
-  .small{font-size:12.5px}
+  /* braki w połączeniu, widoczne tylko w razie potrzeby */
+  .need{display:grid;grid-template-columns:1fr auto;align-items:center;gap:12px;margin-top:10px;padding:8px 8px 8px 14px;border-radius:14px;background:#33240a;color:#ffdc9c;font-size:14px;line-height:1.3}
+  .need[hidden]{display:none}
+  .banner{display:none;margin-top:10px;padding:12px 14px;border-radius:14px;background:#33240a;color:#ffdc9c;font-size:15px}
 
-  /* devices */
-  .devs{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-  .dev{min-width:0;background:var(--panel2);border:1px solid var(--line);border-radius:14px;padding:11px}
-  .dev .name{font-weight:700;font-size:14px}
-  .dev .sub{font-size:12px;color:var(--muted);margin:2px 0 9px;min-height:16px;}
-  .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:#555;margin-right:6px;vertical-align:1px}
-  .dot.on{background:var(--ok);box-shadow:0 0 8px var(--ok)}
-  .dot.busy{background:var(--warn)}
+  /* wybór strefy */
+  .pickrow{display:grid;grid-template-columns:1fr 52px;gap:10px;margin-top:12px}
+  .seg{display:grid;grid-template-columns:repeat(3,1fr);background:var(--panel);border-radius:16px;padding:4px}
+  .seg button{display:flex;align-items:center;justify-content:center;gap:8px;min-height:44px;border:0;border-radius:12px;background:none;color:var(--muted)}
+  .seg button.active{background:var(--cream);color:var(--ink)}
+  .seg i{width:12px;height:12px;border-radius:50%;box-shadow:0 0 0 1.5px rgba(128,128,128,.7)}
+  #zpow{border:0;border-radius:16px;background:var(--panel);color:var(--muted);padding:0;display:grid;place-items:center}
+  #zpow[aria-pressed=true]{color:var(--ok)}
+
+  /* kolor */
+  .picker{display:grid;grid-template-columns:minmax(0,1fr) 142px;gap:24px;align-items:center;margin-top:14px}
+  .wheelwrap{position:relative;width:100%;max-width:240px;margin:0 auto}
+  #wheel{display:block;width:100%;aspect-ratio:1;touch-action:none;border-radius:50%}
+  #knob{position:absolute;width:30px;height:30px;margin:-15px 0 0 -15px;border-radius:50%;border:3px solid #fff;box-shadow:0 0 0 1px rgba(0,0,0,.5),0 2px 8px rgba(0,0,0,.6);pointer-events:none}
+  .swatches{display:grid;grid-template-columns:repeat(3,42px);gap:8px}
+  .sw{width:42px;height:42px;border-radius:50%;border:0;padding:0}
+  .sw.active{outline:3px solid var(--cream);outline-offset:2px}
+  .slider{display:grid;grid-template-columns:22px 1fr 46px;gap:10px;align-items:center;margin-top:10px;color:var(--muted)}
+  #bVal{text-align:right;font-variant-numeric:tabular-nums;font-size:15px}
+  input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:44px;margin:0;background:transparent}
+  input[type=range]::-webkit-slider-runnable-track{height:16px;border-radius:8px;background:linear-gradient(90deg,#10141d,var(--cur,#fff))}
+  input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:32px;height:32px;border-radius:50%;background:#fff;margin-top:-8px;box-shadow:0 2px 6px rgba(0,0,0,.5)}
+  input[type=range]::-moz-range-track{height:16px;border-radius:8px;background:linear-gradient(90deg,#10141d,var(--cur,#fff))}
+  input[type=range]::-moz-range-thumb{width:30px;height:30px;border-radius:50%;background:#fff;border:0}
+
+  .bar{position:fixed;left:0;right:0;bottom:0;padding:10px 16px calc(12px + env(safe-area-inset-bottom));background:var(--bg);z-index:5}
+  .bar>*{max-width:488px;margin:0 auto}
+  #msg{margin-bottom:8px;text-align:center;font-size:15px} #msg:empty{display:none}
+  #master{display:block;width:100%;min-height:64px;border:0;border-radius:18px;background:var(--cream);color:var(--ink);font-size:20px;font-weight:700}
+  #master.dark{background:#1b2436;color:var(--text)}
+
+  details{margin-top:18px}
+  summary{color:var(--muted);font-size:15px;padding:12px 0}
+  .card{border-top:1px solid var(--line);padding:14px 0}
+  .devs{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  .dev .name{display:flex;align-items:center;gap:8px;font-weight:700}
+  .dev .sub{font-size:13px;color:var(--muted);margin:4px 0 10px;min-height:36px;overflow-wrap:anywhere}
   .dev .btn{width:100%}
-
-  /* switches */
-  .switch{position:relative;width:50px;height:30px;flex:none}
+  .muted{color:var(--muted)} .small{font-size:13px}
+  .setrow{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:10px 0;font-size:15px}
+  select{background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:10px;padding:10px;font:inherit}
+  .switch{position:relative;width:52px;height:32px;flex:none}
   .switch input{opacity:0;width:0;height:0}
-  .switch span{position:absolute;inset:0;background:#2a2e3c;border-radius:30px;transition:.2s}
-  .switch span:before{content:"";position:absolute;width:24px;height:24px;left:3px;top:3px;background:#fff;border-radius:50%;transition:.2s}
-  .switch input:checked+span{background:var(--accent)}
-  .switch input:checked+span:before{transform:translateX(20px)}
-
-  .seg{display:grid;grid-template-columns:1fr 1fr;background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:3px;margin-top:12px}
-  .seg button{border:0;background:transparent;color:var(--muted);padding:9px;border-radius:9px;font:600 14px/1 inherit}
-  .seg button.active{background:#262b3a;color:var(--text)}
-  .seg.disabled{display:none}
-
-  .zonepow{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
-  .zp{display:flex;align-items:center;justify-content:space-between;background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:8px 10px}
-  .zp b{font-size:13.5px}
-
-  /* picker */
-  .picker{display:flex;flex-direction:column;align-items:center;margin-top:14px}
-  #wheel{width:min(78vw,300px);height:min(78vw,300px);touch-action:none;border-radius:50%}
-  .wheelwrap{position:relative}
-  #knob{position:absolute;width:26px;height:26px;margin:-13px 0 0 -13px;border-radius:50%;border:3px solid #fff;box-shadow:0 0 0 1px rgba(0,0,0,.5),0 2px 8px rgba(0,0,0,.6);pointer-events:none}
-  .swatches{display:flex;flex-wrap:wrap;gap:9px;justify-content:center;margin-top:14px}
-  .sw{width:34px;height:34px;border-radius:50%;border:2px solid rgba(255,255,255,.15);cursor:pointer}
-  .sw:active{transform:scale(.92)}
-  .slider{width:100%;margin-top:16px}
-  .slider label{display:flex;justify-content:space-between;font-size:13px;color:var(--muted);margin-bottom:6px}
-  input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:30px;background:transparent}
-  input[type=range]::-webkit-slider-runnable-track{height:8px;border-radius:8px;background:linear-gradient(90deg,#111,var(--cur,#fff))}
-  input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;height:26px;border-radius:50%;background:#fff;margin-top:-9px;box-shadow:0 2px 6px rgba(0,0,0,.5)}
-  input[type=range]::-moz-range-track{height:8px;border-radius:8px;background:linear-gradient(90deg,#111,var(--cur,#fff))}
-  input[type=range]::-moz-range-thumb{width:24px;height:24px;border-radius:50%;background:#fff;border:0}
-
-  details{margin-top:12px}
-  summary{cursor:pointer;color:var(--muted);font-size:13px;padding:4px 2px}
-  select{background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:10px;padding:7px 9px;font:inherit;font-size:13px}
-  .setrow{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:9px 0;font-size:13px}
-  #log{background:#05060a;border:1px solid var(--line);border-radius:10px;padding:8px;height:150px;overflow:auto;font:11px/1.35 ui-monospace,Menlo,monospace;color:#9fb0c9;white-space:pre-wrap;margin-top:8px}
-  .banner{display:none;margin-top:12px;padding:11px 13px;border-radius:14px;background:#2a1d0a;border:1px solid #5a3e10;color:#ffd38a;font-size:13.5px}
+  .switch span{position:absolute;inset:0;background:#2a3348;border-radius:32px}
+  .switch span:before{content:"";position:absolute;width:26px;height:26px;left:3px;top:3px;background:#fff;border-radius:50%;transition:transform .2s}
+  .switch input:checked+span{background:var(--ok)} .switch input:checked+span:before{transform:translateX(20px)}
+  #log{background:#04060a;border-radius:10px;padding:10px;height:170px;overflow:auto;font:12px/1.4 ui-monospace,Menlo,monospace;color:#b4c0d4;white-space:pre-wrap;overflow-wrap:anywhere;-webkit-user-select:text;user-select:text}
+  @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
 <body>
 <div class="wrap">
-  <header>
-    <h1>F31 Ambient <span>· LED</span></h1>
-  </header>
-
-  <div class="banner" id="noBt">Ta przeglądarka nie obsługuje Bluetooth. Na iPhonie otwórz tę stronę w aplikacji <b>Bluefy</b> (darmowa w App Store).</div>
-
-  <!-- visualisation -->
   <div class="viz">
-    <svg id="scene" viewBox="0 0 400 268" role="img" aria-label="Wnętrze auta w aktualnych kolorach">
+    <svg id="scene" viewBox="150 480 1840 960" role="img" aria-label="Wnętrze auta w aktualnych kolorach">
     <defs>
-      <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#0a101c"/><stop offset="1" stop-color="#1d2c4a"/></linearGradient>
-      <linearGradient id="hood" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#2c4270"/><stop offset="1" stop-color="#101a30"/></linearGradient>
-      <linearGradient id="pad" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#23262e"/><stop offset="1" stop-color="#101217"/></linearGradient>
-      <linearGradient id="hide" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#8f8370"/><stop offset="1" stop-color="#4b443a"/></linearGradient>
-      <linearGradient id="seat" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#a39680"/><stop offset="1" stop-color="#6d6353"/></linearGradient>
-      <linearGradient id="washDown" x1="0" y1="0" x2="0" y2="1"><stop class="c-dash" stop-opacity=".85"/><stop offset="1" class="c-dash" stop-opacity=".08"/></linearGradient>
-      <linearGradient id="washUp" x1="0" y1="1" x2="0" y2="0"><stop class="c-dash" stop-opacity=".5"/><stop offset="1" class="c-dash" stop-opacity="0"/></linearGradient>
-      <radialGradient id="pool"><stop class="c-feet" stop-opacity="1"/><stop offset=".45" class="c-feet" stop-opacity=".55"/><stop offset="1" class="c-feet" stop-opacity="0"/></radialGradient>
-      <linearGradient id="rim" x1="0" y1="0" x2="0" y2="1"><stop class="c-feet" stop-opacity=".75"/><stop offset=".55" class="c-feet" stop-opacity="0"/></linearGradient>
+      <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#0b1426"/><stop offset="1" stop-color="#2b3850"/></linearGradient>
+      <linearGradient id="black" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#1c2028"/><stop offset="1" stop-color="#0a0c10"/></linearGradient>
+      <linearGradient id="trim" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#6d675e"/><stop offset="1" stop-color="#4a463f"/></linearGradient>
+      <linearGradient id="hide" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#7d715d"/><stop offset="1" stop-color="#4c4538"/></linearGradient>
+      <linearGradient id="hide2" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#8b7d66"/><stop offset="1" stop-color="#5c5241"/></linearGradient>
+      <linearGradient id="door" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#5f5647"/><stop offset="1" stop-color="#332e26"/></linearGradient>
+      <linearGradient id="metal" x1="0" y1="0" x2="1" y2="0"><stop stop-color="#8c8f94"/><stop offset=".5" stop-color="#d6d5d1"/><stop offset="1" stop-color="#7b7d81"/></linearGradient>
+      <!-- światło z listwy słabnie w dół i w górę od niej -->
+      <linearGradient id="dDown" gradientUnits="userSpaceOnUse" x1="0" y1="815" x2="0" y2="1010"><stop class="c-dash" stop-opacity=".95"/><stop offset=".3" class="c-dash" stop-opacity=".6"/><stop offset="1" class="c-dash" stop-opacity=".12"/></linearGradient>
+      <linearGradient id="dUp" gradientUnits="userSpaceOnUse" x1="0" y1="830" x2="0" y2="715"><stop class="c-dash" stop-opacity=".6"/><stop offset="1" class="c-dash" stop-opacity="0"/></linearGradient>
+      <!-- światło z dołu: najmocniejsze pod deską -->
+      <linearGradient id="fDown" gradientUnits="userSpaceOnUse" x1="0" y1="985" x2="0" y2="1440"><stop class="c-feet" stop-opacity=".95"/><stop offset=".5" class="c-feet" stop-opacity=".62"/><stop offset="1" class="c-feet" stop-opacity=".3"/></linearGradient>
+      <radialGradient id="fPool"><stop class="c-feet" stop-opacity=".95"/><stop offset=".5" class="c-feet" stop-opacity=".4"/><stop offset="1" class="c-feet" stop-opacity="0"/></radialGradient>
+      <radialGradient id="lamp"><stop stop-color="#ffe9b8"/><stop offset=".2" stop-color="#e9b95e" stop-opacity=".5"/><stop offset="1" stop-color="#e9b95e" stop-opacity="0"/></radialGradient>
     </defs>
 
+    <path d="M150 480H1990V1440H150Z" fill="#07090e"/>
     <!-- noc za szybą i granatowa maska -->
-    <path d="M0 0H400V90H0Z" fill="#07090e"/>
-    <path d="M46 0H354L388 74Q200 50 12 74Z" fill="url(#sky)"/>
-    <path d="M52 66Q70 40 122 34Q200 27 278 34Q330 40 348 66Q200 48 52 66Z" fill="url(#hood)"/>
-    <path d="M140 36Q132 46 126 57M260 36Q268 46 274 57" stroke="#48639a" stroke-width="1.2" fill="none" opacity=".7"/>
+    <path d="M235 480H1990V560L1640 715L880 650L320 600Z" fill="url(#sky)"/>
+    <circle cx="455" cy="500" r="80" fill="url(#lamp)"/><circle cx="905" cy="540" r="46" fill="url(#lamp)"/>
+    <path d="M700 640Q1120 575 1560 690L1640 715L880 650Z" fill="#1b2c52"/><path d="M760 634Q1130 584 1520 680" fill="none" stroke="#4a68a6" stroke-width="4"/>
+    <path d="M1990 480V575L1735 752L1628 722Q1810 640 1930 480Z" fill="url(#door)"/>
 
-    <!-- podłoga -->
-    <path d="M0 120H400V268H0Z" fill="#08090c"/>
+    <!-- góra deski: czarna, pod nią jasna listwa ozdobna -->
+    <path d="M300 590Q560 560 880 640L1190 652L1560 688Q1680 720 1700 780V850L1590 838L1330 740L870 712L850 1000H150V660Z" fill="url(#black)"/>
+    <path d="M880 700L1340 733Q1460 752 1560 796L1702 822V848L1590 838L1262 822L872 797Z" fill="url(#trim)"/>
+    <path d="M880 700L1340 733Q1460 752 1560 796L1702 822V848L1590 838L1262 822L872 797Z" fill="url(#dUp)" class="l-dash"/>
+    <path d="M906 716L1248 736L1254 802L890 780Z" fill="#090b0f"/><g stroke="#2b303a" stroke-width="4"><path d="M912 736L1042 743M908 752L1042 760M1104 747L1250 755M1104 764L1252 772"/></g>
+    <path d="M1052 726L1102 729L1104 792L1050 789Z" fill="#1a1e26"/><path d="M1077 738l9 15h-18z" fill="none" stroke="#e8503a" stroke-width="3"/>
+    <path d="M980 616H1150Q1166 617 1170 630L1190 712L930 698L954 630Q960 617 980 616Z" fill="#05060a"/><path d="M994 630L1138 637V708L990 700Z" fill="#23406e"/><path d="M1006 648h84M1012 664h64M1012 680h74" stroke="#b8cdf0" stroke-width="5"/>
 
-    <!-- światło na nogi -->
-    <g class="zone l-feet" data-zone="feet">
-      <path d="M0 150H164V232H0ZM236 150H400V232H236Z" fill="transparent"/>
-      <ellipse cx="86" cy="196" rx="94" ry="48" fill="url(#pool)"/>
-      <ellipse cx="314" cy="196" rx="94" ry="48" fill="url(#pool)"/>
-      <path d="M34 171H140M260 171H366" class="s-feet" stroke-width="7" opacity=".3" stroke-linecap="round"/>
-      <path d="M34 171H140M260 171H366" class="s-feet" stroke-width="2.4" stroke-linecap="round"/>
+    <!-- drzwi pasażera -->
+    <path d="M1690 760L1990 822V1330L1580 1165Q1528 1080 1545 990Q1690 960 1710 860Z" fill="url(#door)"/>
+    <path d="M1690 760L1990 822V1330L1580 1165Q1528 1080 1545 990Q1690 960 1710 860Z" fill="url(#fDown)" class="l-feet" style="clip-path:none" fill-opacity=".45"/>
+    <path d="M1762 846Q1800 1040 1990 1160" fill="none" stroke="#a9a9a6" stroke-width="34"/><path d="M1772 850Q1812 1030 1990 1142" fill="none" stroke="#e0dfda" stroke-width="7"/>
+
+    <!-- nogi -->
+    <g class="zone" data-zone="feet">
+      <path d="M1290 1000L1560 986Q1530 1080 1580 1165L1640 1245L1310 1290L1240 1112Z" fill="#0b0c10"/><path d="M640 990H850L812 1160L800 1440H640Z" fill="#0b0c10"/>
+      <path d="M1362 1000L1532 988Q1528 1080 1580 1165L1622 1245L1490 1243Q1380 1150 1366 1060Z" fill="url(#hide)"/>
+      <g class="l-feet"><path d="M1362 1000L1532 988Q1528 1080 1580 1165L1622 1245L1490 1243Q1380 1150 1366 1060Z" fill="url(#fDown)"/>
+        <ellipse cx="1400" cy="1030" rx="190" ry="120" fill="url(#fPool)"/><ellipse cx="740" cy="1040" rx="150" ry="120" fill="url(#fPool)"/></g>
     </g>
-    <path d="M62 184h13l2 20H60ZM92 184h16l1 14H91ZM122 180h9l4 30h-11Z" fill="#17191f" stroke="#3a3e48" stroke-width=".8"/>
 
-    <!-- dół deski: jasna skóra -->
-    <path id="lower" d="M0 116Q200 96 400 116V152Q388 170 366 169H34Q12 170 0 152Z" fill="url(#hide)"/>
-    <path d="M0 116Q200 96 400 116V152Q388 170 366 169H34Q12 170 0 152Z" fill="url(#washDown)" class="wash l-dash"/>
-    <path d="M10 146Q100 138 160 138M240 138Q300 138 390 146" stroke="#d8cbb2" stroke-width=".8" stroke-dasharray="3 2.4" fill="none" opacity=".45"/>
-    <rect x="284" y="128" width="78" height="27" rx="5" fill="none" stroke="#2c271f" stroke-width="1" opacity=".6"/>
-
-    <!-- góra deski -->
-    <path d="M0 78Q200 52 400 78V113Q200 93 0 113Z" fill="url(#pad)"/>
-    <path d="M52 78Q60 56 104 55Q148 56 156 76L150 98Q104 98 58 102Z" fill="#0b0d11" stroke="#2b2f39"/>
-    <path d="M0 78Q200 52 400 78V113Q200 93 0 113Z" fill="url(#washUp)" class="wash l-dash"/>
-    <circle cx="84" cy="80" r="13" fill="#05070b" stroke="#3b4150"/><circle cx="124" cy="80" r="13" fill="#05070b" stroke="#3b4150"/>
-    <path d="M84 80l-7 7M124 80l-6 8" stroke="#e2683c" stroke-width="1.6" stroke-linecap="round"/>
-    <rect x="168" y="46" width="78" height="27" rx="4" fill="#05070b" stroke="#343a47"/>
-    <path d="M176 65h26M176 59h16" stroke="#6f7f9f" stroke-width="1.6" stroke-linecap="round"/><path d="M212 66q8-14 24-12" stroke="#41639f" stroke-width="1.6" fill="none"/>
-    <g fill="#08090d" stroke="#3b4150"><rect x="174" y="80" width="29" height="13" rx="3"/><rect x="209" y="80" width="29" height="13" rx="3"/><path d="M350 82l34 3v13l-34-4z"/><path d="M14 85l30-3v12l-30 4z"/></g>
-
-    <!-- listwa LED -->
-    <g class="zone l-dash" data-zone="dash">
-      <path d="M0 74H400V126H0Z" fill="transparent"/>
-      <g fill="none" class="s-dash" stroke-linecap="round">
-        <path d="M4 113Q200 93 396 113" stroke-width="22" opacity=".12"/>
-        <path d="M4 113Q200 93 396 113" stroke-width="11" opacity=".28"/>
-        <path d="M4 113Q200 93 396 113" stroke-width="4"/>
+    <!-- jasna skóra pod listwą -->
+    <g class="zone" data-zone="dash">
+      <path d="M845 872L872 800L905 925Q912 944 935 945L1210 960Q1234 958 1240 934L1262 826L1600 841L1700 850Q1716 884 1690 922Q1640 976 1560 986L1290 1000L1204 1120L1180 1012L850 1000Z" fill="url(#hide)"/><path d="M845 872L872 800L905 925Q912 944 935 945L1210 960Q1234 958 1240 934L1262 826L1600 841L1700 850Q1716 884 1690 922Q1640 976 1560 986L1290 1000L1204 1120L1180 1012L850 1000Z" fill="url(#dDown)" class="l-dash"/>
+      <path d="M1345 846Q1290 880 1286 1000M1345 846Q1500 868 1700 862" fill="none" stroke="#2a251c" stroke-width="5" opacity=".7"/>
+      <rect x="1372" y="908" width="76" height="32" rx="9" fill="#2b2720" stroke="#a69c88" stroke-width="3"/>
+      <!-- radio i klimatyzacja -->
+      <path d="M872 800L1260 826L1238 934Q1232 956 1210 956L935 942Q912 942 905 922Z" fill="#07080c"/>
+      <path d="M872 800L1260 826L1238 934Q1232 956 1210 956L935 942Q912 942 905 922Z" fill="url(#dDown)" class="l-dash" fill-opacity=".38"/>
+      <circle cx="964" cy="829" r="13" fill="#0c0e12" stroke="#ff7340" stroke-width="4"/><path d="M992 830L1190 843" stroke="#ff7340" stroke-width="4" stroke-dasharray="4 20"/><path d="M990 852L1180 864" stroke="#23262e" stroke-width="7"/>
+      <g fill="#0c0e12" stroke="#59606d" stroke-width="4"><circle cx="970" cy="889" r="19"/><circle cx="1166" cy="901" r="19"/></g>
+      <path d="M1008 884h26M1104 890h26" stroke="#ff7340" stroke-width="9"/><path d="M940 912L1200 925" stroke="#ff7340" stroke-width="5" stroke-dasharray="8 18"/>
+      <!-- listwa LED: od konsoli do drzwi -->
+      <path d="M860 760H1720V850H860Z" fill="transparent"/>
+      <g class="s-dash l-dash" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M874 798L1262 823L1640 840" stroke-width="58" opacity=".14"/>
+        <path d="M874 798L1262 823L1620 839" stroke-width="28" opacity=".35"/>
+        <path d="M874 798L1262 823L1600 838" stroke-width="12"/>
       </g>
-      <path d="M4 113Q200 93 396 113" stroke="#fff" stroke-width="1.2" fill="none" opacity=".75"/>
+      <path d="M876 798L1262 823L1560 836" fill="none" stroke="#fff" stroke-width="4" class="l-dash"/>
     </g>
 
     <!-- konsola środkowa -->
-    <path d="M164 112Q200 108 236 112L240 170L262 268H138L160 170Z" fill="#121419" stroke="#2a2e38"/>
-    <path d="M160 170L138 268H148L168 172ZM240 170L262 268H252L232 172Z" fill="url(#hide)"/>
-    <path d="M160 170L138 268H148L168 172ZM240 170L262 268H252L232 172Z" fill="url(#rim)" class="wash l-feet"/>
-    <rect x="172" y="117" width="56" height="13" rx="3" fill="#07080b" stroke="#2f3440"/><path d="M178 123.500h22" stroke="#d9803f" stroke-width="1.4"/>
-    <circle cx="178" cy="142" r="6" fill="#1b1e26" stroke="#565d6d"/><circle cx="222" cy="142" r="6" fill="#1b1e26" stroke="#565d6d"/><rect x="190" y="137" width="20" height="10" rx="2" fill="#1b1e26"/>
-    <path d="M191 208l3-31q6-7 12 0l3 31q-9 5-18 0z" fill="#090a0d" stroke="#525968"/>
-    <ellipse cx="200" cy="232" rx="17" ry="10" fill="#1c1f27" stroke="#6a7182"/><ellipse cx="200" cy="230" rx="11" ry="6" fill="#0b0c10"/>
-
-    <!-- kierownica -->
-    <g fill="none"><ellipse cx="104" cy="128" rx="49" ry="46" stroke="#05060a" stroke-width="11"/><ellipse cx="104" cy="126.500" rx="49" ry="46" stroke="#343945" stroke-width="1.6"/></g>
-    <path d="M58 122Q82 108 104 110Q126 108 150 122L148 131Q132 131 124 142Q118 149 111 151L109 171H99L97 151Q90 149 84 142Q76 131 60 131Z" fill="#0c0e13" stroke="#3a404d"/>
-    <circle cx="104" cy="128" r="7" fill="#1a1e28" stroke="#737b8c"/>
+    <path d="M895 1000L1204 1012L1206 1440H1106Q1000 1405 958 1335Q905 1200 895 1000Z" fill="#12141a"/>
+    <path d="M838 1006L900 1010Q905 1200 958 1335Q1010 1405 1110 1440H800Q800 1240 812 1150Z" fill="url(#hide2)"/><path d="M838 1006L900 1010Q905 1200 958 1335Q1010 1405 1110 1440H800Q800 1240 812 1150Z" fill="url(#fDown)" class="l-feet"/>
+    <path d="M940 1072H1160L1176 1160H952Z" fill="#090a0e" stroke="#4a4e57" stroke-width="4"/>
+    <path d="M1030 1200H1146L1132 1330Q1112 1362 1086 1340Z" fill="#0a0b0f" stroke="url(#metal)" stroke-width="14"/>
+    <path d="M1076 1245L1068 1110Q1072 1064 1104 1064Q1136 1066 1134 1106L1112 1250Q1094 1262 1076 1245Z" fill="#0b0c10" stroke="url(#metal)" stroke-width="8"/><path d="M1104 1110v44M1090 1154h26" stroke="#ff7340" stroke-width="6"/>
+    <path d="M1206 1096Q1230 1090 1250 1112L1400 1440H1204Z" fill="#8d8a84"/><path d="M1206 1096Q1230 1090 1250 1112L1400 1440H1204Z" fill="url(#fDown)" class="l-feet" fill-opacity=".9"/>
+    <rect x="1222" y="1290" width="112" height="140" rx="20" fill="#101217"/><circle cx="1284" cy="1365" r="44" fill="url(#metal)"/><circle cx="1284" cy="1360" r="28" fill="#15181e"/>
 
     <!-- fotele -->
-    <g id="seats">
-      <path d="M0 268V234Q6 216 32 214Q82 206 122 214Q142 218 145 238L150 268Z" fill="url(#seat)"/>
-      <path d="M400 268V234Q394 216 368 214Q318 206 278 214Q258 218 255 238L250 268Z" fill="url(#seat)"/>
-      <g fill="url(#rim)" class="wash l-feet">
-        <path d="M0 268V234Q6 216 32 214Q82 206 122 214Q142 218 145 238L150 268Z"/>
-        <path d="M400 268V234Q394 216 368 214Q318 206 278 214Q258 218 255 238L250 268Z"/>
-      </g>
-      <g fill="none" stroke="#4a4236" stroke-width="1.2"><path d="M30 268Q28 238 38 224Q78 218 114 224Q122 240 122 268M34 243Q78 236 121 243M370 268Q372 238 362 224Q322 218 286 224Q278 240 278 268M366 243Q322 236 279 243"/></g>
-      <path d="M8 228Q40 216 80 215Q120 215 138 226M392 228Q360 216 320 215Q280 215 262 226" fill="none" stroke="#e9dcc3" stroke-width="1" opacity=".55"/>
-    </g>
+    <path d="M1312 1292Q1420 1240 1600 1243Q1740 1250 1860 1335Q1950 1395 1990 1440H1372Z" fill="url(#hide2)"/><path d="M1312 1292Q1420 1240 1600 1243Q1740 1250 1860 1335Q1950 1395 1990 1440H1372Z" fill="url(#fDown)" class="l-feet" fill-opacity=".85"/>
+    <path d="M1360 1300Q1420 1400 1470 1440M1700 1262Q1800 1330 1812 1440" fill="none" stroke="#2f2a20" stroke-width="5" opacity=".7"/>
+    <path d="M794 1324Q860 1330 886 1372L904 1440H806Z" fill="url(#hide2)"/><path d="M794 1324Q860 1330 886 1372L904 1440H806Z" fill="url(#fDown)" class="l-feet"/>
+
+    <!-- zegary i kierownica -->
+    <path d="M430 700Q470 590 620 592Q800 600 850 720L800 830H470Z" fill="#07080c"/>
+    <g fill="#0c0d11" stroke="#ff7340" stroke-width="5"><circle cx="600" cy="688" r="60" stroke-dasharray="4 13"/><circle cx="742" cy="705" r="54" stroke-dasharray="4 13"/></g><path d="M600 688l-38 22M742 705l-40 -14" stroke="#ff7340" stroke-width="7" stroke-linecap="round"/>
+    <ellipse cx="517" cy="838" rx="318" ry="300" fill="none" stroke="#0d0f13" stroke-width="58"/><ellipse cx="517" cy="834" rx="338" ry="320" fill="none" stroke="#3a404b" stroke-width="5"/>
+    <path d="M250 775Q360 772 400 735Q520 690 640 735Q690 772 800 790L790 885Q700 890 660 940Q620 1010 602 1020L610 1130H420L428 1020Q400 1000 370 930Q330 880 246 880Z" fill="#14171d" stroke="#2c313b" stroke-width="5"/>
+    <circle cx="512" cy="829" r="44" fill="#0b0d12" stroke="#c9ccd2" stroke-width="7"/><path d="M512 797a32 32 0 0 1 32 32H512ZM512 861a32 32 0 0 1 -32 -32H512Z" fill="#3f73c4"/>
   </svg>
-    <div class="tag dash">Deska · Zengge</div>
-    <div class="tag feet">Nogi · Lotus</div>
+    <button class="tag dash" data-zone="dash"><span class="dot" id="dDot2"></span>Deska</button>
+    <button class="tag feet" data-zone="feet"><span class="dot" id="fDot2"></span>Nogi</button>
   </div>
 
-  <!-- devices -->
-  <div class="card">
-    <div class="devs">
-      <div class="dev">
-        <div class="name"><span class="dot" id="dDot"></span>Deska</div>
-        <div class="sub" id="dSub">Zengge · niepołączony</div>
-        <button class="btn primary" id="dConn">Połącz</button>
-      </div>
-      <div class="dev">
-        <div class="name"><span class="dot" id="fDot"></span>Nogi</div>
-        <div class="sub" id="fSub">Lotus Lantern · niepołączony</div>
-        <button class="btn primary" id="fConn">Połącz</button>
-      </div>
+  <main>
+  <div class="banner" id="noBt">Ta przeglądarka nie obsługuje Bluetooth. Na iPhonie otwórz tę stronę w aplikacji <b>Bluefy</b> (darmowa w App Store).</div>
+  <div class="need" id="dNeed" hidden><span id="dNeedT"></span><button class="btn primary" id="dNeedB">Połącz</button></div>
+  <div class="need" id="fNeed" hidden><span id="fNeedT"></span><button class="btn primary" id="fNeedB">Połącz</button></div>
+
+  <div class="pickrow">
+    <div class="seg" id="seg" role="group" aria-label="Czym sterujesz">
+      <button data-z="dash"><i id="cDash"></i>Deska</button>
+      <button data-z="both">Razem</button>
+      <button data-z="feet"><i id="cFeet"></i>Nogi</button>
     </div>
-    <p class="small muted" style="margin:10px 2px 0">Zamknij wcześniej aplikacje Zengge i Lotus Lantern – sterownik przyjmuje tylko jedno połączenie.</p>
+    <button id="zpow" aria-pressed="true"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 3v9M6.300 6.800a8 8 0 1 0 11.400 0"/></svg></button>
   </div>
 
-  <!-- control -->
-  <div class="card">
-    <div class="row">
-      <div><b>Synchronizacja</b><div class="small muted" id="syncHint">Deska i nogi świecą tak samo</div></div>
-      <label class="switch"><input type="checkbox" id="sync" checked><span></span></label>
-    </div>
-
-    <div class="seg disabled" id="seg">
-      <button data-z="dash" class="active">Deska</button>
-      <button data-z="feet">Nogi</button>
-    </div>
-
-    <div class="zonepow">
-      <div class="zp"><b>Deska</b><label class="switch"><input type="checkbox" id="pDash" checked><span></span></label></div>
-      <div class="zp"><b>Nogi</b><label class="switch"><input type="checkbox" id="pFeet" checked><span></span></label></div>
-    </div>
-
-    <div class="picker">
-      <div class="wheelwrap">
-        <canvas id="wheel" width="600" height="600"></canvas>
-        <div id="knob"></div>
-      </div>
-      <div class="swatches" id="sw"></div>
-      <div class="slider">
-        <label><span>Jasność</span><span id="bVal">100%</span></label>
-        <input type="range" id="bright" min="1" max="100" value="100">
-      </div>
-    </div>
+  <div class="picker">
+    <div class="wheelwrap"><canvas id="wheel" width="600" height="600"></canvas><div id="knob"></div></div>
+    <div class="swatches" id="sw"></div>
   </div>
+  <div class="slider">
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4.500"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.400 1.400M17.600 17.600L19 19M19 5l-1.400 1.400M6.400 17.600L5 19"/></svg>
+    <input type="range" id="bright" min="1" max="100" value="100" aria-label="Jasność"><span id="bVal">100%</span>
+  </div>
+  </main>
 
   <details>
     <summary>Ustawienia i diagnostyka</summary>
-    <div class="card" style="margin-top:6px">
+    <div class="card">
+      <div class="devs">
+        <div class="dev"><div class="name"><span class="dot" id="dDot"></span>Deska</div><div class="sub" id="dSub">niepołączona</div><button class="btn" id="dConn">Połącz</button></div>
+        <div class="dev"><div class="name"><span class="dot" id="fDot"></span>Nogi</div><div class="sub" id="fSub">niepołączone</div><button class="btn" id="fConn">Połącz</button></div>
+      </div>
+      <p class="small muted">Zamknij wcześniej ZENGGE i Lotus Lantern. Sterownik przyjmuje tylko jedno połączenie.</p>
+    </div>
+    <div class="card">
       <div class="setrow"><span>Nogi – test czerwonego</span></div>
       <div id="fTest" style="display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin:0 0 8px"></div>
       <div class="small muted" id="fTestMsg" style="margin-bottom:14px">Połącz nogi i dotykaj po kolei A–E. Każdy przycisk świeci na czerwono innym sposobem. Zostaw ten, który daje najczystszą czerwień.</div>
@@ -260,6 +233,7 @@
       <div class="setrow"><span>Szukaj wszystkich urządzeń BT</span>
         <label class="switch"><input type="checkbox" id="scanAll"><span></span></label></div>
       <div class="small muted">Jeśli deska się łączy, ale nie zmienia koloru, przełącz „rodzaj komend”, a potem „cmdId”. Jeśli nie widać sterownika na liście, włącz „Szukaj wszystkich”.</div>
+      <div class="setrow"><span>Dziennik</span><button class="btn" id="copy">Kopiuj</button></div>
       <div id="log"></div>
     </div>
   </details>
@@ -291,7 +265,7 @@ const css = ([r,g,b]) => `rgb(${r},${g},${b})`;
 const DEF = {sync:true, dash:{h:220,s:1,b:100,on:true}, feet:{h:220,s:1,b:100,on:true}, zMode:'auto', zCmd:'11', fCol:''};
 let st; try{ st = Object.assign({}, DEF, JSON.parse(localStorage.getItem('f31led')||'{}')); }catch(e){ st = structuredClone(DEF); }
 const save = () => { try{ localStorage.setItem('f31led', JSON.stringify(st)); }catch(e){} };
-let edit = 'dash'; // which zone the picker edits when not synced
+let edit = st.edit==='feet' ? 'feet' : 'dash'; // which zone the picker edits when not synced
 
 // Bluefy potrafi odrzucić z pustym opisem, a nawet bez obiektu Error.
 function errText(e){
@@ -306,8 +280,14 @@ const limit = (p,ms,what) => Promise.race([p,new Promise((_,no)=>setTimeout(()=>
 
 /* ---------- BLE base: coalescing writer ---------- */
 class Dev {
-  constructor(label, dot, sub, btn){ this.label=label; this.dot=$(dot); this.sub=$(sub); this.btn=$(btn); this.dev=null; this.ch=null; this.pending=new Map(); this.busy=false; }
-  status(t, cls){ this.sub.textContent=t; this.dot.className='dot'+(cls?' '+cls:''); }
+  constructor(label, dot, sub, btn){ this.label=label; this.dot=$(dot); this.sub=$(sub); this.btn=$(btn); const k=dot[0]; this.dot2=$(k+'Dot2'); this.need=$(k+'Need'); this.needT=$(k+'NeedT'); $(k+'NeedB').onclick=()=>this.tap(); this.dev=null; this.ch=null; this.pending=new Map(); this.busy=false; }
+  status(t, cls){
+    this.sub.textContent=t; this.dot.className=this.dot2.className='dot'+(cls?' '+cls:'');
+    this.needT.textContent=(this.label==='DESKA'?'Deska: ':'Nogi: ')+t;
+    clearTimeout(this.needTimer); // zwykłe samołączenie trwa 1–2 s i nie powinno migać na ekranie
+    if(cls==='on') this.need.hidden=true;
+    else if(this.need.hidden) this.needTimer=setTimeout(()=>{ this.need.hidden=false; }, cls==='busy'?4000:0);
+  }
   get ok(){ return !!(this.ch && this.dev && this.dev.gatt.connected); }
   async write(bytes){
     if(!this.ok) return;
@@ -606,19 +586,25 @@ wheel.addEventListener('pointermove',e=>{ if(dragging) pick(e); });
 wheel.addEventListener('pointerup',()=>dragging=false);
 wheel.addEventListener('pointercancel',()=>dragging=false);
 
-const PRESETS = ['#ff0000','#ff5a00','#ffb000','#ffffff','#44ff00','#00e5ff','#0050ff','#7a00ff','#ff00c8','#ff0030'];
+const PRESETS = [['#ff0000','czerwony'],['#ff5a00','pomarańczowy'],['#ffb000','bursztynowy'],['#ffffff','biały'],['#44ff00','zielony'],['#00e5ff','turkusowy'],['#0050ff','niebieski'],['#7a00ff','fioletowy'],['#ff00c8','różowy'],['#ff0030','malinowy'],['#ffc27a','ciepły biały'],['#00ff9d','miętowy']];
 const swEl = $('sw');
-PRESETS.forEach(c=>{ const d=document.createElement('div'); d.className='sw'; d.style.background=c; d.onclick=()=>{ const n=parseInt(c.slice(1),16); const [h,s]=rgbToHsv(n>>16,(n>>8)&255,n&255); setColor(h,s); }; swEl.appendChild(d); });
+PRESETS.forEach(([c,name])=>{ const d=document.createElement('button'); d.className='sw'; d.style.background=c; d.setAttribute('aria-label',name);
+  const n=parseInt(c.slice(1),16); d.hs=rgbToHsv(n>>16,(n>>8)&255,n&255); d.onclick=()=>setColor(d.hs[0],d.hs[1]); swEl.appendChild(d); });
 
 $('bright').addEventListener('input',e=>{ for(const z of targets()) { st[z].b=+e.target.value; st[z].on=true; } applyAll(); });
-$('sync').addEventListener('change',e=>{
-  st.sync=e.target.checked;
-  if(st.sync){ st.feet = Object.assign({}, st.dash); }
+function choose(z){ // 'dash', 'feet' albo 'both'
+  if(z==='both'){ if(!st.sync){ st.sync=true; const o=edit==='dash'?'feet':'dash'; st[o]=Object.assign({}, st[edit]); } }
+  else { st.sync=false; edit=st.edit=z; }
   applyAll();
-});
-document.querySelectorAll('#seg button').forEach(b=>b.onclick=()=>{ edit=b.dataset.z; render(); });
-$('pDash').addEventListener('change',e=>{ st.dash.on=e.target.checked; if(st.sync) st.feet.on=st.dash.on; applyAll(); });
-$('pFeet').addEventListener('change',e=>{ st.feet.on=e.target.checked; if(st.sync) st.dash.on=st.feet.on; applyAll(); });
+}
+document.querySelectorAll('#seg button').forEach(b=>b.onclick=()=>choose(b.dataset.z));
+document.querySelectorAll('.viz [data-zone]').forEach(g=>g.onclick=()=>choose(g.dataset.zone));
+$('zpow').onclick=()=>{ const on=!cur().on; for(const z of targets()) st[z].on=on; applyAll(); };
+$('copy').onclick=async()=>{
+  try{ await navigator.clipboard.writeText(logEl.textContent); $('copy').textContent='Skopiowano'; }
+  catch(e){ const g=getSelection(); g.selectAllChildren(logEl); $('copy').textContent='Zaznaczono, skopiuj'; }
+  setTimeout(()=>{ $('copy').textContent='Kopiuj'; },2500);
+};
 const wait = ms => new Promise(r=>setTimeout(r,ms));
 const NAMES = {dash:'Deska', feet:'Nogi'};
 let offRun = 0;
@@ -630,14 +616,13 @@ async function allOff(){
   for(let i=0;i<2;i++){ await wait(350); if(run!==offRun || st.dash.on || st.feet.on) return; applyAll(true); }
   await wait(350); if(run!==offRun || st.dash.on || st.feet.on) return;
   const missing = ['dash','feet'].filter(z=>!(z==='dash'?dash:feet).ok).map(z=>NAMES[z]);
-  const sure = dash.ok && dash.lit===false ? 'Deska potwierdziła zgaszenie. ' : '';
-  $('msg').textContent = sure + (missing.length ? missing.join(' i ')+': brak połączenia. Połącz, a zgaśnie od razu.' : sure ? 'Do nóg wysłano gaszenie.' : 'Wysłano gaszenie do obu stref.');
+  const sure = dash.ok && dash.lit===false ? 'Deska zgaszona, potwierdzone. ' : '';
+  $('msg').textContent = sure + (missing.length ? missing.join(' i ')+': brak połączenia. Zgaśnie zaraz po połączeniu.' : sure ? 'Do nóg wysłano.' : 'Wysłano gaszenie obu stref.');
 }
 $('master').onclick=()=>{ if(st.dash.on||st.feet.on) allOff(); else { st.dash.on=st.feet.on=true; applyAll(true); } };
-document.querySelectorAll('.viz .zone').forEach(g=>g.onclick=()=>{ edit=g.dataset.zone; st.sync=false; render(); save(); });
-const paintTest = () => { for(const b of $('fTest').children) b.style.background = b.textContent===st.fCol ? 'var(--accent,#3f7cff)' : ''; };
+const paintTest = () => { for(const b of $('fTest').children) b.style.background = b.textContent===st.fCol ? '#2f5fc4' : ''; };
 for(const k of ['A','B','C','D','E']){
-  const b=document.createElement('button'); b.className='btn'; b.textContent=k; b.style.cssText='padding:12px 0;min-height:44px'; $('fTest').appendChild(b);
+  const b=document.createElement('button'); b.className='btn'; b.textContent=k; b.style.padding='0'; $('fTest').appendChild(b);
   b.onclick=()=>{
     if(!feet.ok){ $('fTestMsg').textContent='Najpierw połącz nogi.'; return; }
     log('NOGI test czerwonego:',k);
@@ -656,17 +641,18 @@ $('zMode').onchange=e=>{ st.zMode=e.target.value; log('Zengge tryb →',zFamily(
 $('zCmd').onchange=e=>{ st.zCmd=e.target.value; applyAll(true); };
 
 function render(){
-  $('sync').checked = st.sync;
-  $('seg').classList.toggle('disabled', st.sync);
-  $('syncHint').textContent = st.sync ? 'Deska i nogi świecą tak samo' : 'Wybierz strefę i ustaw kolor osobno';
-  document.querySelectorAll('#seg button').forEach(b=>b.classList.toggle('active', b.dataset.z===edit));
-  $('pDash').checked = st.dash.on; $('pFeet').checked = st.feet.on;
+  const sel = st.sync ? 'both' : edit;
+  document.querySelectorAll('#seg button').forEach(b=>{ b.classList.toggle('active', b.dataset.z===sel); b.setAttribute('aria-pressed', b.dataset.z===sel); });
+  for(const [id,z] of [['cDash','dash'],['cFeet','feet']]) $(id).style.background = st[z].on ? css(hsvToRgb(st[z].h,st[z].s,1)) : 'transparent';
+  $('zpow').setAttribute('aria-pressed', cur().on);
+  $('zpow').setAttribute('aria-label', (cur().on?'Zgaś: ':'Zapal: ')+(st.sync?'obie strefy':NAMES[edit]));
   const c = cur();
   const R = wheel.getBoundingClientRect().width/2 || 150, a=c.h*Math.PI/180;
   knob.style.left = (R + Math.cos(a)*c.s*R)+'px'; knob.style.top = (R + Math.sin(a)*c.s*R)+'px';
   knob.style.background = css(hsvToRgb(c.h,c.s,1));
   $('bright').value = c.b; $('bVal').textContent = c.b+'%';
   $('bright').style.setProperty('--cur', css(hsvToRgb(c.h,c.s,1)));
+  [...swEl.children].forEach(b=>b.classList.toggle('active', Math.abs(b.hs[0]-c.h)<1 && Math.abs(b.hs[1]-c.s)<.01));
   // visualisation
   for(const z of ['dash','feet']){ const S=st[z], root=document.documentElement.style;
     root.setProperty('--'+z, css(hsvToRgb(S.h,S.s,1)));
@@ -683,7 +669,8 @@ $('fConn').onclick = () => feet.tap();
 
 if(!navigator.bluetooth) $('noBt').style.display='block';
 drawWheel(); render(); window.addEventListener('resize',render);
-log('Wersja 8. Połącz deskę i nogi.');
+log('Wersja 9.');
+if(navigator.bluetooth) setTimeout(()=>{ for(const d of [dash,feet]) if(!d.dev && d.needTimer===undefined) d.status('wybierz lampki z listy',''); },1500);
 const resumeAll = () => { if(document.visibilityState==='visible'){ dash.resume(); feet.resume(); } };
 document.addEventListener('visibilitychange',resumeAll); window.addEventListener('pageshow',resumeAll); window.addEventListener('focus',resumeAll);
 // Jeśli przeglądarka pamięta wybrane urządzenia, łączymy bez pytania.

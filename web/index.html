@@ -88,6 +88,8 @@
   .dev .name{display:flex;align-items:center;gap:8px;font-weight:700}
   .dev .sub{font-size:13px;color:var(--muted);margin:4px 0 10px;min-height:36px;overflow-wrap:anywhere}
   .dev .btn{width:100%}
+  .lenrow{display:grid;grid-template-columns:48px 1fr 48px;gap:12px;align-items:center} .lenrow .btn{padding:0;font-size:22px} .lenbtn{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:8px 0 10px}
+  .btn:disabled,#len:disabled{opacity:.4}
   .muted{color:var(--muted)} .small{font-size:13px}
   .setrow{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:10px 0;font-size:15px}
   select{background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:10px;padding:10px;font:inherit}
@@ -157,6 +159,12 @@
         <div class="dev"><div class="name"><span class="dot" id="fDot"></span>Nogi</div><div class="sub" id="fSub">niepołączone</div><button class="btn" id="fConn">Połącz</button></div>
       </div>
       <p class="small muted">Zamknij wcześniej ZENGGE i Lotus Lantern. Sterownik przyjmuje tylko jedno połączenie.</p>
+    </div>
+    <div class="card">
+      <div class="setrow"><span>Długość listwy na desce</span><b id="lenVal">–</b></div>
+      <div class="lenrow"><button class="btn" id="lenDn" aria-label="Krócej o 1">−</button><input type="range" id="len" min="5" max="150" aria-label="Długość listwy w punktach"><button class="btn" id="lenUp" aria-label="Dłużej o 1">+</button></div>
+      <div class="lenbtn"><button class="btn primary" id="lenSave">Zapisz</button><button class="btn" id="lenBack">Przywróć całą</button></div>
+      <div class="small muted" id="lenMsg" role="status">Połącz deskę, żeby odczytać długość.</div>
     </div>
     <div class="card">
       <div class="setrow"><span>Nogi – test czerwonego</span></div>
@@ -255,7 +263,7 @@ class Dev {
   onDisc(){
     if(!this.ch) return;
     this.ch=null; this.pending.clear();
-    log(this.label,'połączenie przerwane');
+    log(this.label,'połączenie przerwane'); if(this===dash){ lenEdit=null; lenShow('Połącz deskę, żeby odczytać długość.'); }
     if(this.wanted) this.back([1,2,4,8,15]); else this.idle();
   }
   // Powrót do już wybranego urządzenia, bez okna wyboru. Zawsze działa najwyżej jedna pętla
@@ -449,7 +457,8 @@ function zNotify(d){
     try{ const j = JSON.parse(new TextDecoder().decode(p)); if(j.payload) p = Uint8Array.from(j.payload.match(/../g).map(x=>parseInt(x,16))); }catch(e){}
   }
   if(p[0]===0x81 && p.length>=11){ zProduct=p[1]; zVer=p[10]; }
-  else if(p[0]===0xea && p[1]===0x81 && p.length>=6){ zProduct=(p[3]<<8)|p[4]; zVer=p[5]; dash.lit = p[6]===0x23 ? true : p[6]===0x24 ? false : null; }
+  else if(p[0]===0xea && p[1]===0x81 && p.length>=6){ zProduct=(p[3]<<8)|p[4]; zVer=p[5]; dash.lit = p[6]===0x23 ? true : p[6]===0x24 ? false : null;
+    if(p.length>=24 && p[16]){ dash.leds=(p[17]<<8)|p[18]; dash.segs=p[23]||1; if(!st.leds0 && dash.leds){ st.leds0=dash.leds; save(); } lenShow(); } }
   if(zProduct!=null){ dash.info = 'Zengge · produkt 0x'+zProduct.toString(16)+' · v'+zVer+' · tryb '+zFamily(); if(dash.ok) dash.status((dash.dev.name||'')+' · '+dash.info,'on'); if(before!==zProduct+'/'+zVer){ log('DESKA produkt 0x'+zProduct.toString(16),'wersja',zVer,'→ rodzina',zFamily()); applyAll(true); } }
 }
 dash.power = on => {
@@ -480,6 +489,33 @@ dash.color = (h,s,bPct) => {
   }
   dash.send('col',[c]);
 };
+
+/* ---------- długość listwy ---------- */
+// Ucięta listwa: sterownik dalej liczy punkty, których nie ma, i wzorek „znika” na odciętym kawałku.
+let lenEdit=null, lenRun=0; // wartość ustawiana, jeszcze niezapisana
+const LEN_HELP='Przesuwaj, aż na listwie zgaśnie ostatni punkt przy uciętym końcu, potem dodaj 1 i zapisz.';
+function lenShow(msg){
+  const ok=dash.ok && !!dash.leds, n=lenEdit??dash.leds;
+  for(const id of ['len','lenDn','lenUp','lenBack']) $(id).disabled=!ok;
+  $('lenSave').disabled=!ok || lenEdit===null;
+  if(ok){ $('len').max=Math.max(st.leds0||0,dash.leds); $('len').value=n; $('lenVal').textContent=n+' z '+$('len').max; }
+  if(msg) $('lenMsg').textContent=msg; else if(ok && $('lenMsg').textContent.startsWith('Połącz')) $('lenMsg').textContent=LEN_HELP;
+}
+function lenSet(n){
+  if(!dash.ok || !dash.leds) return lenShow('Połącz deskę, żeby odczytać długość.');
+  if(st.play){ setPlay(null); applyAll(); }
+  lenEdit=Math.max(5,Math.min(+$('len').max,n)); lenShow(LEN_HELP);
+  dash.send('len',[[0xe1,0x08,0xff,lenEdit>>8,lenEdit&255,0x00,0x64,0x3c,0x64,0x78,0x64,0x00,0x00,dash.segs]]);
+}
+async function lenSave(n){
+  if(!dash.ok || !dash.leds) return lenShow('Połącz deskę, żeby odczytać długość.');
+  const run=++lenRun; lenEdit=null; dash.pending.delete('len'); lenShow('Zapisuję…'); log('DESKA długość listwy',dash.leds,'→',n);
+  const q=[0xea,0x81,0x8a,0x8b]; q.cmd=0x0a; dash.leds=null; // wynik ma pochodzić z odpowiedzi sterownika
+  dash.send('len',[[0xe0,0x14,0x01,0x00,n>>8,n&255,dash.segs,0x00]]);
+  await wait(900); dash.send('ask',[q]); await wait(900); if(run!==lenRun) return;
+  applyAll(true);
+  lenShow(dash.leds===n ? 'Zapisane: '+n+'. Włącz scenę i sprawdź, czy wzorek nie znika.' : dash.leds ? 'Sterownik nie przyjął zmiany, nadal ma '+dash.leds+'.' : 'Sterownik nie odpowiedział. Połącz deskę ponownie.');
+}
 
 /* ---------- sceny i muzyka ---------- */
 // Deska gra wzorek sama (E1 01), nogi dostają z telefonu kolory z tej samej palety.
@@ -674,6 +710,10 @@ for(const [id,sc] of Object.entries(SCENES)){
 }
 document.querySelectorAll('.sc').forEach(b=>b.onclick=()=>play(b.dataset.m));
 $('tempo').addEventListener('input',e=>{ st.tempo=+e.target.value; applyAll(); });
+$('len').oninput=e=>lenSet(+e.target.value);
+$('lenDn').onclick=()=>lenSet((lenEdit??dash.leds)-1); $('lenUp').onclick=()=>lenSet((lenEdit??dash.leds)+1);
+$('lenSave').onclick=()=>lenSave(lenEdit); $('lenBack').onclick=()=>lenSave(st.leds0);
+lenShow();
 $('zFx').value=st.zFx; $('zFx').onchange=e=>{ st.zFx=e.target.value; applyAll(true); };
 $('zMode').value=st.zMode; $('zCmd').value=st.zCmd;
 $('zMode').onchange=e=>{ st.zMode=e.target.value; log('Zengge tryb →',zFamily()); applyAll(true); };
@@ -711,7 +751,7 @@ $('fConn').onclick = () => feet.tap();
 
 if(!navigator.bluetooth) $('noBt').style.display='block';
 drawWheel(); render(); window.addEventListener('resize',render);
-log('Wersja 16.');
+log('Wersja 17.');
 if(navigator.bluetooth) setTimeout(()=>{ for(const d of [dash,feet]) if(!d.dev && d.needTimer===undefined) d.status('wybierz lampki z listy',''); },1500);
 const resumeAll = () => { if(document.visibilityState==='visible'){ dash.resume(); feet.resume(); keepAwake(); } };
 document.addEventListener('visibilitychange',resumeAll); window.addEventListener('pageshow',resumeAll); window.addEventListener('focus',resumeAll);

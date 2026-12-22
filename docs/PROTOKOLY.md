@@ -38,3 +38,4 @@ Klony `MELK…` wymagają po połączeniu `7E 07 83` i `7E 04 04`, a `LEDBLE`/`L
 - Deska, własny mikrofon: `E1 05 01 JASNOŚĆ TRYB 00 00 CZUŁOŚĆ 00×17 A1 00 00 00 N`, potem paleta. CMDID `0A`.
 - Nogi, własny mikrofon: `7E 04 07 01|00 FF FF FF 00 EF`, efekt `7E 05 03 80..87 04 FF FF 00 EF`, czułość `7E 04 06 V FF FF FF 00 EF`.
 - Nogi w scenie dostają zwykłe kolory z telefonu, bo ich wbudowane programy mają stałe kolory.
+- Deska, długość listwy: bajty 17–18 odpowiedzi `EA 81` to liczba punktów, bajt 23 to segmenty. Podgląd `E1 08 FF N_HI N_LO 00 64 3C 64 78 64 00 00 SEG`, zapis `E0 14 01 00 N_HI N_LO SEG 00`. Sam podgląd niczego nie zapisuje.
